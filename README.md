@@ -77,10 +77,10 @@ caméras RealSense/CSI, `/pantilt/*`. Détail : [`tank_bringup/README.md`](tank_
 
 ## tank_base
 
-- Firmware Mega : `~/omniwheel_slave` (`VEL:` + DriveFrame COBS `BIN:`)
+- Firmware Mega : [`tank_base/firmware/omniwheel_slave`](tank_base/firmware/omniwheel_slave/) (`VEL:` + DriveFrame COBS `BIN:`) — `./flash_mega.sh`
 - Launch : `ros2 launch tank_base tank_base.launch.py` (`mega`/`realsense` = `auto`)
 - Node seul : `ros2 run tank_base mega_bridge`
-- Topics : `/cmd_vel`, `/odom`, `/wheel/odom`, `/imu/data_raw`, TF `odom→base_footprint`
+- Topics : `/cmd_vel`, `/odom`, `/odom_wheel` (pose Mega v3), `/imu/data_raw`, TF `odom→base_footprint`
 - `drive_enable:=false` : pont en lecture seule (pas de `VEL` ni `STOP`), pour enregistrer un pilotage radio
 
 ## tank_pantilt
@@ -208,7 +208,8 @@ Le script apt installe MCAP, `ros2 bag`, topic_tools et les plugins image_transp
 
 | Path | Lien |
 |------|------|
-| `~/omniwheel_slave` | Drive Mega + teleop Python legacy |
+| [`tank_base/firmware`](tank_base/firmware/) | Mega sketch + libs (vendored from omniwheel_slave) |
+| `~/omniwheel_slave` | Drive Mega legacy (teleop Python) — sketch now in tank_base |
 | `~/odom_fusion` | Fusion IMU ESP32 + VO/rtabmap (phase 2) |
 | `~/pantilt_slave` | Tracking CSI + VLM + UI |
 | `~/vlm-server` | Qwen detect :8200 |

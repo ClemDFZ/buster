@@ -21,7 +21,6 @@ from tf2_msgs.msg import TFMessage
 TOPIC_TYPES = {
     "/imu/data_raw": (Imu, qos_profile_sensor_data),
     "/odom_wheel": (Odometry, 10),
-    "/wheel/odom": (Odometry, 10),
     "/mega/wheel_omega": (Float32MultiArray, 10),
     "/pantilt/joint_states": (JointState, 10),
     "/tf_static": (TFMessage, 10),

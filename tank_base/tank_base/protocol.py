@@ -1,4 +1,4 @@
-"""Binary DriveFrame v2 protocol (COBS + 0x00 delimiter). Compatible with odom_fusion."""
+"""Binary DriveFrame v3 protocol (COBS + 0x00 delimiter)."""
 from __future__ import annotations
 
 import struct
@@ -6,10 +6,10 @@ from dataclasses import dataclass
 from typing import Optional
 
 IMU_FRAME_MAGIC = 0xA5
-DRIVE_FRAME_VER = 0x02
+DRIVE_FRAME_VER = 0x03
 DRIVE_FRAME_SIZE = 102
 DRIVE_FRAME_CRC_LEN = 100
-PACK_LE_V2 = "<BBHIQffffffffff" "ffff" "fff" "iiii" "H"
+PACK_LE_V3 = "<BBHIQffffffffff" "ffff" "fff" "ffff" "H"
 
 
 def crc16_ccitt_false(data: bytes) -> int:
@@ -57,14 +57,16 @@ class DriveFrame:
     v_x_enc: float
     v_y_enc: float
     omega_z_enc: float
-    tachy_total: tuple[int, int, int, int]
+    odom_x: float
+    odom_y: float
+    yaw_rad: float
     crc16: int
 
     @staticmethod
     def unpack(raw: bytes) -> "DriveFrame":
         if len(raw) != DRIVE_FRAME_SIZE:
             raise ValueError(f"frame len {len(raw)} != {DRIVE_FRAME_SIZE}")
-        vals = struct.unpack(PACK_LE_V2, raw)
+        vals = struct.unpack(PACK_LE_V3, raw)
         return DriveFrame(
             vals[0],
             vals[1],
@@ -78,7 +80,9 @@ class DriveFrame:
             vals[19],
             vals[20],
             vals[21],
-            (vals[22], vals[23], vals[24], vals[25]),
+            vals[22],
+            vals[23],
+            vals[24],
             vals[26],
         )
 

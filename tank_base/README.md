@@ -2,10 +2,29 @@
 
 ROS 2 Humble mobile-base bringup (Mega + RealSense + optional visual odom):
 
-- Mega (`omniwheel_slave`) → `/cmd_vel`, `/odom_wheel`, `/wheel/odom`, `/imu/data_raw`
+- Mega (`firmware/omniwheel_slave`) → `/cmd_vel`, `/odom_wheel`, `/imu/data_raw`
 - RealSense D415
 - `odom_mux` → `/odom` + TF `odom → base_footprint` (sole TF publisher)
 - optional `rgbd_odometry` → `/odom_vo`
+
+## Firmware Mega
+
+Sketch vendored from `~/omniwheel_slave` (not `odom_fusion/firmware/mega_drive`):
+
+```
+firmware/omniwheel_slave/   # sketch + frame/cobs
+firmware/libraries/         # PinChangeInterrupt, Simple_MPU6050, Simple_Wire
+```
+
+```bash
+# from package source
+./flash_mega.sh
+# or after install
+ros2 run tank_base flash_mega.sh
+# force port: PORT=/dev/ttyACM0 ./flash_mega.sh
+```
+
+Protocol: `VEL:` / `BIN:` / `LIMITS:` / `STOP` @ **115200**, DriveFrame **v3** COBS (pose \(X,Y,\psi\) intégrée sur le Mega).
 
 ## Launch
 
@@ -57,8 +76,7 @@ ros2 param set /odom_mux gt_topic /odom_gt
 | Topic | Role |
 |-------|------|
 | `/cmd_vel` | Twist SI → Mega `VEL:` |
-| `/odom_wheel` | Mega pose (Vx/Vy wheels + yaw IMU), **no TF** |
-| `/wheel/odom` | FK twist from Mega (no pose) |
+| `/odom_wheel` | Mega pose (Vx/Vy wheels + yaw IMU, **intégrée sur le Mega**), **no TF** |
 | `/odom_vo` | `rgbd_odometry`, **no TF** |
 | `/odom` | mux output — **only TF** `odom → base_footprint` |
 | `/odom_source` | `wheels` / `vo` / `fuse` |
@@ -68,12 +86,48 @@ ros2 param set /odom_mux gt_topic /odom_gt
 | `/camera/camera/depth/image_rect_raw` | aligned depth |
 | `/camera/camera/depth/color/points` | PointCloud2 (Neon, Orin) |
 
-## Fuse
+## Fuse (Mega + IMU + RealSense)
 
-Same idea as `odom_fusion` `xy_fusion_node`: blend body `vx/vy` (`alpha_vo_fresh=0.7` when VO fresh), yaw from Mega IMU on `/odom_wheel`. No ESP32 ESKF.
+Already in-package — no need for `odom_fusion` ESKF for this path.
+
+```
+Mega DriveFrame v3 ──mega_bridge──► /odom_wheel  (pose Mega: Vx/Vy wheels + yaw IMU)
+                                  └► /imu/data_raw
+RealSense ──rgbd_odometry──► /odom_vo         (no TF)
+                odom_mux ──► /odom + TF       (sole nav TF)
+```
+
+| Mode | Behaviour |
+|------|-----------|
+| `wheels` | pass-through `/odom_wheel` |
+| `vo` | pass-through `/odom_vo` |
+| `fuse` | body `vx/vy` = α·VO + (1-α)·wheels (α=`alpha_vo_fresh` if VO fresh else 0); **yaw from Mega IMU** (`/odom_wheel`) |
+| `auto` | fuse if both fresh, else the live source |
+
+Workflow:
+
+```bash
+# 1) Mega + RS
+ros2 launch tank_base tank_base.launch.py vo:=false odom:=wheels
+# 2) Viz (RSP) — required for VO TF chain
+ros2 launch tank_viz viz.launch.py mode:=real static_base:=false rviz:=false
+# 3) VO
+ros2 launch tank_base vo.launch.py
+# or one-shot:
+ros2 launch tank_base tank_base.launch.py vo:=true odom:=auto
+
+# compare
+ros2 topic echo /odom_source
+# Foxglove: /path/wheel /path/vo /path/fused
+ros2 topic pub --once /odom_mux/set_mode std_msgs/msg/String "{data: fuse}"
+```
+
+Tune: `config/odom_mux.yaml` (`alpha_vo_fresh`, `vo_fresh_dt`).  
+Not ported: `odom_fusion` ESP32 ESKF (`fusion_node.py`) — Mega MPU on the same DriveFrame is enough for yaw.
 
 ## Odom model (wheels)
 
 - Body `Vx`/`Vy` from wheel FK on Mega
 - Yaw from IMU quaternion; `twist.angular.z` from gyro Z
-- Integration on Orin → `/odom_wheel`
+- Integration **on Mega** @ 100 Hz → `odom_x` / `odom_y` / `yaw_rad` in DriveFrame v3
+- `mega_bridge` republishes pose as-is on `/odom_wheel`

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Serial bridge to omniwheel_slave Mega: /cmd_vel ↔ VEL:, DriveFrame → odom/imu/TF.
+"""Serial bridge to omniwheel_slave Mega: /cmd_vel ↔ VEL:, DriveFrame v3 → odom/imu.
 
+Pose (X,Y,yaw) is integrated on the Mega; this node republishes it.
 Stays up if Mega is missing; reconnects when the port appears.
 """
 from __future__ import annotations
@@ -26,12 +27,6 @@ except ImportError as exc:  # pragma: no cover
 
 from tank_base.hw_probe import list_serial_ports, resolve_mega_port
 from tank_base.protocol import cobs_decode, parse_drive_frame
-
-
-def yaw_from_quat(w: float, x: float, y: float, z: float) -> float:
-    siny_cosp = 2.0 * (w * z + x * y)
-    cosy_cosp = 1.0 - 2.0 * (y * y + z * z)
-    return math.atan2(siny_cosp, cosy_cosp)
 
 
 def quat_from_yaw(yaw: float) -> Quaternion:
@@ -97,13 +92,6 @@ class MegaBridge(Node):
         self._connected = False
         self._last_miss_log = 0.0
 
-        self._x = 0.0
-        self._y = 0.0
-        self._yaw = 0.0
-        self._yaw_initialized = False
-        self._last_int_t: Optional[float] = None
-
-        self._wheel_odom_pub = self.create_publisher(Odometry, "/wheel/odom", 10)
         self._odom_pub = self.create_publisher(Odometry, self._odom_topic, 10)
         self._imu_pub = self.create_publisher(Imu, "/imu/data_raw", qos_profile_sensor_data)
         self._omega_pub = self.create_publisher(Float32MultiArray, "/mega/wheel_omega", 10)
@@ -282,7 +270,6 @@ class MegaBridge(Node):
         n = math.sqrt(qw * qw + qx * qx + qy * qy + qz * qz)
         if n > 1e-6:
             qw, qx, qy, qz = qw / n, qx / n, qy / n, qz / n
-        yaw_imu = yaw_from_quat(qw, qx, qy, qz)
 
         gz = float(fr.gyro[2]) * self._gyro_scale
         imu_yaw_rate = -gz
@@ -305,45 +292,18 @@ class MegaBridge(Node):
         imu.orientation_covariance[8] = 0.04
         self._imu_pub.publish(imu)
 
-        wheel = Odometry()
-        wheel.header.stamp = stamp
-        wheel.header.frame_id = self._odom_frame
-        wheel.child_frame_id = self._base_frame
-        wheel.twist.twist.linear.x = float(fr.v_x_enc)
-        wheel.twist.twist.linear.y = float(fr.v_y_enc)
-        wheel.twist.twist.angular.z = float(fr.omega_z_enc)
-        self._wheel_odom_pub.publish(wheel)
-
         om = Float32MultiArray()
         om.data = [float(w) for w in fr.wheel_omega]
         self._omega_pub.publish(om)
-
-        now = time.monotonic()
-        if not self._yaw_initialized:
-            self._yaw = yaw_imu
-            self._yaw_initialized = True
-            self._last_int_t = now
-        else:
-            assert self._last_int_t is not None
-            dt = now - self._last_int_t
-            self._last_int_t = now
-            if dt > 0.0 and dt < 0.5:
-                self._yaw = yaw_imu
-                c = math.cos(self._yaw)
-                s = math.sin(self._yaw)
-                vx_b = float(fr.v_x_enc)
-                vy_b = float(fr.v_y_enc)
-                self._x += (c * vx_b - s * vy_b) * dt
-                self._y += (s * vx_b + c * vy_b) * dt
 
         odom = Odometry()
         odom.header.stamp = stamp
         odom.header.frame_id = self._odom_frame
         odom.child_frame_id = self._base_frame
-        odom.pose.pose.position.x = self._x
-        odom.pose.pose.position.y = self._y
+        odom.pose.pose.position.x = float(fr.odom_x)
+        odom.pose.pose.position.y = float(fr.odom_y)
         odom.pose.pose.position.z = 0.0
-        odom.pose.pose.orientation = quat_from_yaw(self._yaw)
+        odom.pose.pose.orientation = quat_from_yaw(float(fr.yaw_rad))
         odom.twist.twist.linear.x = float(fr.v_x_enc)
         odom.twist.twist.linear.y = float(fr.v_y_enc)
         odom.twist.twist.angular.z = imu_yaw_rate
@@ -354,8 +314,8 @@ class MegaBridge(Node):
             t.header.stamp = stamp
             t.header.frame_id = self._odom_frame
             t.child_frame_id = self._base_frame
-            t.transform.translation.x = self._x
-            t.transform.translation.y = self._y
+            t.transform.translation.x = odom.pose.pose.position.x
+            t.transform.translation.y = odom.pose.pose.position.y
             t.transform.translation.z = 0.0
             t.transform.rotation = odom.pose.pose.orientation
             self._tf_br.sendTransform(t)
