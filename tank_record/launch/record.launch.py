@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from datetime import datetime
+from pathlib import Path
 
 from ament_index_python.packages import PackageNotFoundError, get_package_share_directory
 from launch import LaunchDescription
@@ -22,6 +23,25 @@ from tank_record.profiles import bag_directory, bag_storage_id, load_profiles, s
 
 def _truthy(value: str) -> bool:
     return value.strip().lower() in ("1", "true", "yes", "on")
+
+
+def _node_running(name: str) -> bool:
+    """True when a ROS node process with this name is already up."""
+    needle = f"__node:={name}".encode()
+    try:
+        entries = list(Path("/proc").iterdir())
+    except OSError:
+        return False
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        try:
+            cmd = (entry / "cmdline").read_bytes()
+        except OSError:
+            continue
+        if needle in cmd:
+            return True
+    return False
 
 
 def _safe_name(topic: str) -> str:
@@ -126,32 +146,42 @@ def _setup(context, *_args, **_kwargs):
         )
 
     if _truthy(LaunchConfiguration("bringup").perform(context)):
-        try:
-            base_share = get_package_share_directory("tank_base")
+        if _node_running("mega_bridge"):
             actions.append(
-                IncludeLaunchDescription(
-                    PythonLaunchDescriptionSource(
-                        os.path.join(base_share, "launch", "tank_base.launch.py")
-                    ),
-                    launch_arguments={
-                        "drive_enable": "true" if drive_enable else "false",
-                        "publish_tf": "true",
-                    }.items(),
-                )
+                LogInfo(msg="[tank_record] mega_bridge already running, leaving base up")
             )
-        except PackageNotFoundError:
-            actions.append(LogInfo(msg="[tank_record] tank_base is not installed"))
-        try:
-            pantilt_share = get_package_share_directory("tank_pantilt")
+        else:
+            try:
+                base_share = get_package_share_directory("tank_base")
+                actions.append(
+                    IncludeLaunchDescription(
+                        PythonLaunchDescriptionSource(
+                            os.path.join(base_share, "launch", "tank_base.launch.py")
+                        ),
+                        launch_arguments={
+                            "drive_enable": "true" if drive_enable else "false",
+                            "publish_tf": "true",
+                        }.items(),
+                    )
+                )
+            except PackageNotFoundError:
+                actions.append(LogInfo(msg="[tank_record] tank_base is not installed"))
+        if _node_running("pantilt_bridge"):
             actions.append(
-                IncludeLaunchDescription(
-                    PythonLaunchDescriptionSource(
-                        os.path.join(pantilt_share, "launch", "pantilt.launch.py")
-                    ),
-                )
+                LogInfo(msg="[tank_record] pantilt_bridge already running, leaving pantilt up")
             )
-        except PackageNotFoundError:
-            actions.append(LogInfo(msg="[tank_record] tank_pantilt is not installed"))
+        else:
+            try:
+                pantilt_share = get_package_share_directory("tank_pantilt")
+                actions.append(
+                    IncludeLaunchDescription(
+                        PythonLaunchDescriptionSource(
+                            os.path.join(pantilt_share, "launch", "pantilt.launch.py")
+                        ),
+                    )
+                )
+            except PackageNotFoundError:
+                actions.append(LogInfo(msg="[tank_record] tank_pantilt is not installed"))
     return actions
 
 

@@ -76,11 +76,57 @@ def test_record_stops_running_base(tmp_path, monkeypatch):
     assert "label:=loop" in procs[1][0]
 
 
+def test_reap_record_spares_live_pantilt_group(tmp_path, monkeypatch):
+    """Starting base stops record, which must not SIGINT the pantilt stack."""
+    monkeypatch.setattr(lm, "LOG_DIR", tmp_path)
+    raw = {
+        "pantilt": {
+            "label": "Pantilt",
+            "category": "pantilt",
+            "cmd": ["sleep", "30"],
+            "nodes_required": ["pantilt_bridge"],
+            "conflicts": ["record"],
+        },
+        "base": {
+            "label": "Base",
+            "category": "base",
+            "cmd": ["sleep", "30"],
+            "nodes_required": ["mega_bridge"],
+            "conflicts": ["record"],
+        },
+        "record": {
+            "label": "Record",
+            "category": "record",
+            "cmd": ["sleep", "30"],
+            "nodes_required": ["record_meta"],
+            "nodes_optional": ["pantilt_bridge", "mega_bridge"],
+            "conflicts": ["base", "pantilt"],
+        },
+    }
+    manager = LaunchManager(parse_stacks(raw))
+    pantilt = __import__("subprocess").Popen(["sleep", "30"], start_new_session=True)
+    try:
+        manager._rt["pantilt"].proc = pantilt
+        manager._rt["pantilt"].pgid = os.getpgid(pantilt.pid)
+        monkeypatch.setattr(manager, "_node_pids", lambda _sd: [pantilt.pid])
+        manager._reap_nodes(manager.list_defs()["record"], None, timeout_s=0.3)
+        assert pantilt.poll() is None
+        stopped = manager.stop("record")
+        assert stopped["ok"] is True
+        assert pantilt.poll() is None
+    finally:
+        if pantilt.poll() is None:
+            pantilt.kill()
+            pantilt.wait(timeout=2)
+
+
 def test_stacks_yaml_record_conflicts():
     path = Path(__file__).resolve().parents[1] / "config" / "stacks.yaml"
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     stacks = parse_stacks(data["stacks"])
-    assert stacks["record"].conflicts == ["base", "pantilt"]
-    assert "record" in stacks["base"].conflicts
-    assert "record" in stacks["pantilt"].conflicts
+    assert stacks["record"].conflicts == []
+    assert stacks["base"].conflicts == []
+    assert stacks["pantilt"].conflicts == []
+    assert "mega_bridge" not in stacks["record"].nodes_optional
+    assert "pantilt_bridge" not in stacks["record"].nodes_optional
     assert stacks["record"].cmd[2:4] == ["tank_record", "record.launch.py"]

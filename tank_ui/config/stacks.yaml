@@ -6,21 +6,21 @@ stacks:
     cmd: [ros2, launch, tank_pantilt, pantilt.launch.py]
     nodes_required: [pantilt_bridge]
     nodes_optional: [csi_argus, csi_republish]
-    conflicts: [record]
+    conflicts: []
   base:
     label: Base
     category: base
     cmd: [ros2, launch, tank_base, tank_base.launch.py]
     nodes_required: [mega_bridge]
     nodes_optional: [camera, odom_mux]
-    conflicts: [record]
+    conflicts: []
   record:
     label: Record
     category: record
     cmd: [ros2, launch, tank_record, record.launch.py, bag:=false, drive_enable:=true]
     nodes_required: [record_meta]
-    nodes_optional: [mega_bridge, camera, pantilt_bridge, csi_argus, csi_republish]
-    conflicts: [base, pantilt]
+    nodes_optional: []
+    conflicts: []
   vo:
     label: VO
     category: base

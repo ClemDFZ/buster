@@ -51,6 +51,7 @@ class StackRuntime:
     stop_requested: bool = False
     log_off: int = 0
     ever_started: bool = False
+    pgid: Optional[int] = None
 
 
 def parse_stacks(raw: Any) -> Dict[str, StackDef]:
@@ -134,6 +135,10 @@ class LaunchManager:
                 return {"ok": False, "message": str(exc)}
             rt.proc = proc
             rt.log_path = log_path
+            try:
+                rt.pgid = os.getpgid(proc.pid)
+            except OSError:
+                rt.pgid = proc.pid
             rt.started_at = time.monotonic()
             rt.last_error = ""
             rt.exit_code = None
@@ -185,21 +190,57 @@ class LaunchManager:
             except (ProcessLookupError, PermissionError, OSError):
                 continue
 
-    def _reap_nodes(self, sd: StackDef, timeout_s: float = 6.0) -> None:
+    def _live_pgids(self, except_name: Optional[str] = None) -> Set[int]:
+        """Process groups of stacks this manager still has running."""
+        found: Set[int] = set()
+        for name, rt in self._rt.items():
+            if name == except_name or rt.proc is None or rt.proc.poll() is not None:
+                continue
+            if rt.pgid:
+                found.add(rt.pgid)
+                continue
+            try:
+                found.add(os.getpgid(rt.proc.pid))
+            except OSError:
+                continue
+        return found
+
+    def _owned_pids(self, sd: StackDef, pgid: Optional[int]) -> List[int]:
+        """Node processes that belong to this stack's launch, not to another live stack.
+
+        Record's optional nodes share names with base and pantilt (mega_bridge,
+        pantilt_bridge). Reaping by name alone kills the stack that is already up.
+        """
+        protected = self._live_pgids(sd.name)
+        if pgid is None:
+            # No launch of our own: never signal nodes that another stack already started.
+            return []
+        protected.discard(pgid)
+        owned: List[int] = []
+        for pid in self._node_pids(sd):
+            try:
+                group = os.getpgid(pid)
+            except OSError:
+                continue
+            if group == pgid and group not in protected:
+                owned.append(pid)
+        return owned
+
+    def _reap_nodes(self, sd: StackDef, pgid: Optional[int] = None, timeout_s: float = 6.0) -> None:
         """SIGINT → SIGTERM → SIGKILL leftover node processes (venv python ignores launch death)."""
-        pids = self._node_pids(sd)
+        pids = self._owned_pids(sd, pgid)
         if not pids:
             return
         self._signal_pids(pids, signal.SIGINT)
         deadline = time.monotonic() + timeout_s
         while time.monotonic() < deadline:
-            pids = self._node_pids(sd)
+            pids = self._owned_pids(sd, pgid)
             if not pids:
                 return
             time.sleep(0.15)
         self._signal_pids(pids, signal.SIGTERM)
         time.sleep(0.4)
-        pids = self._node_pids(sd)
+        pids = self._owned_pids(sd, pgid)
         if pids:
             self._signal_pids(pids, signal.SIGKILL)
 
@@ -211,6 +252,7 @@ class LaunchManager:
             rt = self._rt[name]
             rt.stop_requested = True
             proc = rt.proc
+            pgid = rt.pgid
             if proc is not None and proc.poll() is not None:
                 rt.exit_code = proc.returncode
                 rt.proc = None
@@ -243,13 +285,14 @@ class LaunchManager:
                     except (ProcessLookupError, OSError):
                         pass
 
-        self._reap_nodes(sd)
+        self._reap_nodes(sd, pgid)
 
         with self._lock:
             rt = self._rt[name]
             if rt.proc is not None:
                 rt.exit_code = rt.proc.poll()
             rt.proc = None
+            rt.pgid = None
         return {"ok": True, "message": "stopped"}
 
     def _log_hint(self, path: Optional[Path], off: int = 0) -> str:
