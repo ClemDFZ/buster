@@ -172,7 +172,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "serial_port",
                 default_value="auto",
-                description="Mega serial port, or 'auto' for first ttyACM/ttyUSB",
+                description="Mega serial port, or 'auto' to select the Arduino Mega by USB id",
             ),
             DeclareLaunchArgument(
                 "mega",

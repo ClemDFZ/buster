@@ -19,64 +19,166 @@ class ProbeResult:
     detail: str
 
 
-_MEGA_IDS = ("arduino", "mega", "2341", "2a03")
+# Same USB roles as tank_base.hw_probe. Keep the id tables in sync.
+_MEGA_IDS = {
+    ("2341", "0010"),
+    ("2341", "003f"),
+    ("2341", "0042"),
+    ("2341", "0044"),
+    ("2a03", "0010"),
+    ("2a03", "003f"),
+    ("2a03", "0042"),
+    ("2a03", "0044"),
+}
+_ESP_IDS = {
+    ("10c4", "ea60"),
+    ("10c4", "ea70"),
+    ("10c4", "ea71"),
+    ("1a86", "7523"),
+    ("1a86", "7522"),
+    ("1a86", "55d4"),
+    ("1a86", "5523"),
+    ("303a", "1001"),
+    ("303a", "0002"),
+    ("303a", "1002"),
+    ("303a", "0009"),
+}
 
 
 def list_serial_ports() -> List[str]:
-    """Prefer ttyUSB* then ttyACM*."""
+    """Prefer ttyUSB* (CP2102 ESP32) then ttyACM*."""
     return sorted(glob.glob("/dev/ttyUSB*")) + sorted(glob.glob("/dev/ttyACM*"))
 
 
-def _by_id_name(port: str) -> str:
+def _read_sysfs(path: str) -> str:
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+            return handle.read().strip()
+    except OSError:
+        return ""
+
+
+def _by_id_links(port: str) -> List[str]:
     real = os.path.realpath(port)
     root = "/dev/serial/by-id"
     if not os.path.isdir(root):
-        return ""
-    for name in os.listdir(root):
+        return []
+    found: List[str] = []
+    for name in sorted(os.listdir(root)):
         link = os.path.join(root, name)
         try:
             if os.path.realpath(link) == real:
-                return name.lower()
+                found.append(link)
         except OSError:
             continue
+    return found
+
+
+def usb_identity(port: str) -> tuple[str, str, str]:
+    """Return (vid, pid, text) lowercase. Reads sysfs only; does not open the tty."""
+    vid = pid = ""
+    manufacturer = product = ""
+    name = os.path.basename(os.path.realpath(port))
+    cur = f"/sys/class/tty/{name}/device"
+    if os.path.exists(cur):
+        cur = os.path.realpath(cur)
+        for _ in range(8):
+            vendor = _read_sysfs(os.path.join(cur, "idVendor")).lower()
+            product_id = _read_sysfs(os.path.join(cur, "idProduct")).lower()
+            if len(vendor) == 4 and len(product_id) == 4:
+                vid, pid = vendor, product_id
+                manufacturer = _read_sysfs(os.path.join(cur, "manufacturer"))
+                product = _read_sysfs(os.path.join(cur, "product"))
+                break
+            parent = os.path.dirname(cur)
+            if parent == cur:
+                break
+            cur = parent
+    by_id = " ".join(os.path.basename(link) for link in _by_id_links(port))
+    text = " ".join(part.lower() for part in (manufacturer, product, by_id) if part)
+    return vid, pid, text
+
+
+def device_role(vid: str, pid: str, text: str = "") -> str:
+    """Classify a USB serial identity: 'mega', 'esp', or ''."""
+    vid = (vid or "").lower()
+    pid = (pid or "").lower()
+    text = (text or "").lower()
+    if (vid, pid) in _MEGA_IDS or (vid in ("2341", "2a03") and "mega" in text):
+        return "mega"
+    if "arduino" in text and "mega" in text:
+        return "mega"
+    if vid == "303a" or (vid, pid) in _ESP_IDS:
+        return "esp"
+    if any(mark in text for mark in ("esp32", "espressif", "cp210", "ch340", "ch910")):
+        return "esp"
     return ""
 
 
+def port_role(port: str) -> str:
+    vid, pid, text = usb_identity(port)
+    return device_role(vid, pid, text)
+
+
 def is_mega_port(port: str) -> bool:
-    ident = _by_id_name(port)
-    return any(mark in ident for mark in _MEGA_IDS)
+    return port_role(port) == "mega"
+
+
+def describe_port(port: str) -> str:
+    vid, pid, _text = usb_identity(port)
+    role = port_role(port) or "other"
+    ids = f"{vid}:{pid}" if vid else "no-id"
+    return f"{port} ({ids} {role})"
+
+
+def describe_serial_ports() -> str:
+    ports = list_serial_ports()
+    if not ports:
+        return "none"
+    return ", ".join(describe_port(port) for port in ports)
+
+
+def _stable_path(port: str) -> str:
+    links = _by_id_links(port)
+    return links[0] if links else port
 
 
 def list_esp_ports() -> List[str]:
-    """Serial ports that are not the Arduino Mega."""
-    return [port for port in list_serial_ports() if not is_mega_port(port)]
-
-
-def probe_esp(preferred: str = "auto") -> ProbeResult:
-    ports = list_esp_ports()
-    if preferred and preferred != "auto":
-        if is_mega_port(preferred):
-            return ProbeResult("esp", False, f"{preferred} is the Mega, not the ESP")
-        if os.path.exists(preferred):
-            return ProbeResult("esp", True, f"port {preferred} exists")
-    if preferred == "auto" and ports:
-        return ProbeResult("esp", True, f"auto → {ports[0]} (candidates: {', '.join(ports)})")
-    if ports:
-        return ProbeResult(
-            "esp",
-            False,
-            f"{preferred} missing; other ports: {', '.join(ports)} (set serial_port:=...)",
-        )
-    return ProbeResult("esp", False, f"{preferred} missing; no ESP serial (Mega ports skipped)")
+    return [port for port in list_serial_ports() if port_role(port) == "esp"]
 
 
 def resolve_esp_port(preferred: str = "auto") -> Optional[str]:
+    """ESP32 only. `auto` never opens the Arduino Mega port."""
     if preferred and preferred != "auto":
-        if os.path.exists(preferred) and not is_mega_port(preferred):
+        if not os.path.exists(preferred):
+            return None
+        role = port_role(preferred)
+        if role == "esp":
+            return preferred
+        if role == "":
             return preferred
         return None
-    ports = list_esp_ports()
-    return ports[0] if ports else None
+    for port in list_serial_ports():
+        if port_role(port) == "esp":
+            return _stable_path(port)
+    return None
+
+
+def probe_esp(preferred: str = "auto") -> ProbeResult:
+    chosen = resolve_esp_port(preferred)
+    if chosen:
+        detail = describe_port(chosen)
+        if preferred == "auto":
+            detail = f"auto → {detail}"
+        return ProbeResult("esp", True, detail)
+    if preferred and preferred != "auto":
+        if not os.path.exists(preferred):
+            return ProbeResult("esp", False, f"{preferred} missing; seen {describe_serial_ports()}")
+        return ProbeResult("esp", False, f"{describe_port(preferred)} is not an ESP32")
+    ports = list_serial_ports()
+    if ports:
+        return ProbeResult("esp", False, f"no ESP32; skipped {describe_serial_ports()}")
+    return ProbeResult("esp", False, "no ttyUSB/ttyACM found")
 
 
 def probe_mjpeg(url: str, timeout_s: float = 1.5) -> ProbeResult:

@@ -25,7 +25,7 @@ except ImportError as exc:  # pragma: no cover
     raise SystemExit("pyserial required") from exc
 
 from tank_pantilt import esp_protocol as pt
-from tank_pantilt.hw_probe import list_serial_ports, resolve_esp_port
+from tank_pantilt.hw_probe import describe_serial_ports, resolve_esp_port
 
 
 class PantiltBridge(Node):
@@ -71,8 +71,8 @@ class PantiltBridge(Node):
 
         if not self._try_connect(log_miss=True):
             self.get_logger().warn(
-                f"[esp] MISSING — waiting ({self._port_pref}); "
-                f"candidates={list_serial_ports() or 'none'}"
+                f"[esp] MISSING — waiting for ESP32 ({self._port_pref}); "
+                f"seen={describe_serial_ports()}"
             )
 
         self._rx_thread = threading.Thread(target=self._rx_loop, daemon=True)
@@ -89,8 +89,8 @@ class PantiltBridge(Node):
         if port is None:
             if log_miss:
                 self.get_logger().warn(
-                    f"[esp] port not found (pref={self._port_pref}, "
-                    f"seen={list_serial_ports() or 'none'})"
+                    f"[esp] ESP32 not selected (pref={self._port_pref}, "
+                    f"seen={describe_serial_ports()})"
                 )
             return False
         try:

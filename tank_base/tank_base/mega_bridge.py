@@ -25,7 +25,7 @@ try:
 except ImportError as exc:  # pragma: no cover
     raise SystemExit("pyserial required: sudo apt install python3-serial") from exc
 
-from tank_base.hw_probe import list_serial_ports, resolve_mega_port
+from tank_base.hw_probe import describe_serial_ports, resolve_mega_port
 from tank_base.protocol import cobs_decode, parse_drive_frame
 
 
@@ -41,7 +41,7 @@ def quat_from_yaw(yaw: float) -> Quaternion:
 class MegaBridge(Node):
     def __init__(self) -> None:
         super().__init__("mega_bridge")
-        self.declare_parameter("serial_port", "/dev/ttyACM0")
+        self.declare_parameter("serial_port", "auto")
         self.declare_parameter("baud", 115200)
         self.declare_parameter("bin_period_ms", 20)
         self.declare_parameter("cmd_rate_hz", 50.0)
@@ -112,8 +112,8 @@ class MegaBridge(Node):
 
         if not self._try_connect(log_miss=True):
             self.get_logger().warn(
-                f"[mega] MISSING — waiting for serial ({self._port_pref}); "
-                f"candidates={list_serial_ports() or 'none'}; will retry"
+                f"[mega] MISSING — waiting for Arduino Mega ({self._port_pref}); "
+                f"seen={describe_serial_ports()}; will retry"
             )
 
         self._rx_thread = threading.Thread(target=self._rx_loop, daemon=True)
@@ -129,8 +129,8 @@ class MegaBridge(Node):
         if port is None:
             if log_miss:
                 self.get_logger().warn(
-                    f"[mega] port not found (pref={self._port_pref}, "
-                    f"seen={list_serial_ports() or 'none'})"
+                    f"[mega] Arduino Mega not selected (pref={self._port_pref}, "
+                    f"seen={describe_serial_ports()})"
                 )
             return False
         try:

@@ -1,6 +1,6 @@
 mega_bridge:
   ros__parameters:
-    serial_port: "/dev/ttyACM0"
+    serial_port: "auto"
     baud: 115200
     bin_period_ms: 20
     cmd_rate_hz: 50.0

@@ -135,7 +135,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "serial_port",
                 default_value="auto",
-                description="ESP serial port (prefer ttyUSB) or auto",
+                description="ESP serial port, or 'auto' to select the ESP32 by USB id",
             ),
             DeclareLaunchArgument(
                 "bridge",
