@@ -8,6 +8,7 @@ Workspace ROS 2 du tank mecanum. **Orin = Humble** ; sim Gazebo = **Jazzy** (PC 
 | Package | Machine | Rôle |
 |---------|---------|------|
 | [`tank_base`](tank_base/) | Orin | Base mobile : Mega + odom roues/IMU + RealSense |
+| [`tank_slam`](tank_slam/) | Orin | Cartographie RGB-D (rtabmap) : `/grid_map` + TF `map→odom` |
 | [`tank_pantilt`](tank_pantilt/) | Orin | Tourelle : ESP pan/tilt + CSI |
 | [`tank_description`](tank_description/) | Orin + PC | URDF + meshes + `rviz/tank.rviz` (source unique) |
 | [`tank_viz`](tank_viz/) | Orin + PC | Jumeau numérique RViz (`mode:=real\|sim`) |
@@ -40,6 +41,7 @@ Packages **standalone** : base ⟂ pantilt ⟂ vlm (pas de dépendance croisée)
 │  tank_vlm : /csi_cam → Qwen3-VL-2B (in-pkg models+venv) → /vlm/*         │
 │  tank_track : Action /vlm/track_target → explore+OSTrack → cmd_vel      │
 │  tank_ui : :8766 panneau ROS / pantilt / tracking                      │
+│  tank_slam : rtabmap → /grid_map + TF map→odom (Foxglove)               │
 │  tank_description : urdf/tank.urdf + meshes                            │
 └────────────────────────────────────────────────────────────────────────┘
          hors ROS (backends) : omniwheel_slave
@@ -82,6 +84,14 @@ caméras RealSense/CSI, `/pantilt/*`. Détail : [`tank_bringup/README.md`](tank_
 - Node seul : `ros2 run tank_base mega_bridge`
 - Topics : `/cmd_vel`, `/odom`, `/odom_wheel` (pose Mega v3), `/imu/data_raw`, TF `odom→base_footprint`
 - `drive_enable:=false` : pont en lecture seule (pas de `VEL` ni `STOP`), pour enregistrer un pilotage radio
+
+## tank_slam
+
+- Launch : `ros2 launch tank_slam slam.launch.py start_odom_mux:=false start_vo:=false rsp:=false` (après Base + Viz ; la VO est le stack séparé)
+- Prior odom : `/odom` mux (arg `odom_topic:=/odom_vo` pour VO seule)
+- Sortie : `/grid_map` + TF `map→odom` — **pas** `odom→base_footprint`
+- Foxglove : importer `tank_slam/foxglove/tank_slam.json` (3D frame `map`)
+- UI : stack **SLAM**
 
 ## tank_pantilt
 

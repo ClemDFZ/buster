@@ -54,7 +54,7 @@ ros2 launch tank_base tank_base.launch.py vo:=true odom:=auto
 
 UI: stack **Base** then stack **VO** (`vo.launch.py`) — same as `vo:=true` without restarting Mega/RS. Do not start both `vo:=true` and the VO stack (double `rgbd_odometry`).
 
-VO needs **Viz** (`robot_state_publisher`) so `base_footprint` reaches the camera, plus static TF `realsense_link → camera_link` (started by `vo.launch.py`).
+VO needs **Viz** (`robot_state_publisher`) so `base_footprint` reaches the camera. `camera_link` comes from the URDF (`camera_link_joint`); `vo.launch.py` does not publish that TF.
 
 Switch live:
 

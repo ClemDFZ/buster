@@ -14,7 +14,8 @@ export ROS_DOMAIN_ID=7          # never reuse this ID on a Jazzy PC
 ros2 launch tank_bringup bringup.launch.py mode:=real
 ```
 
-Equivalent pieces: `tank_base` + `tank_pantilt` + `tank_viz mode:=real`.
+Equivalent pieces: `tank_base` + `tank_pantilt` + `tank_viz mode:=real`.  
+Cartographie : `slam:=true` (package `tank_slam`, TF `map→odom` + `/grid_map`).
 
 ### Sim (PC, Jazzy + Gazebo Harmonic)
 
@@ -83,6 +84,7 @@ Humble ↮ Jazzy on the same `ROS_DOMAIN_ID` → Fast DDS `sequence size exceeds
 | `viz` / `rviz` | `true` | both |
 | `ros_domain_id` | inherit | both |
 | `mega` `realsense` `vo` `odom` | tank_base defaults | real |
+| `slam` `slam_delete_db` | empty (= off on real, on for replay) / `true` | real includes `tank_slam` without a second mux |
 | `gui` `rtabmap` `world` `drive` | sim.launch defaults | sim |
 | `drive_enable` | `true` | real. `false` = Mega read-only (radio) |
-| `bag` / `rate` / `start_offset` / `slam` | empty / 1.0 / 0 / true | replay |
+| `bag` / `rate` / `start_offset` | empty / 1.0 / 0 | replay |

@@ -25,6 +25,8 @@ def _setup(context, *_args, **_kwargs):
     slam = _truthy(LaunchConfiguration("slam").perform(context)) or localization
     database = LaunchConfiguration("database").perform(context).strip()
     start_mux = _truthy(LaunchConfiguration("start_odom_mux").perform(context))
+    start_vo = _truthy(LaunchConfiguration("start_vo").perform(context))
+    delete_db = _truthy(LaunchConfiguration("delete_db").perform(context))
     start_rsp = _truthy(LaunchConfiguration("rsp").perform(context))
     start_joints = _truthy(LaunchConfiguration("joints").perform(context))
     sim_params = {"use_sim_time": use_sim}
@@ -116,16 +118,17 @@ def _setup(context, *_args, **_kwargs):
         ("depth/image", "/camera/camera/depth/image_rect_raw"),
         ("rgb/camera_info", "/camera/camera/color/camera_info"),
     ]
-    actions.append(
-        Node(
-            package="rtabmap_odom",
-            executable="rgbd_odometry",
-            name="rgbd_odometry",
-            output=output,
-            parameters=[yaml_path, sim_params],
-            remappings=image_remaps + [("odom", "/odom_vo")],
+    if start_vo:
+        actions.append(
+            Node(
+                package="rtabmap_odom",
+                executable="rgbd_odometry",
+                name="rgbd_odometry",
+                output=output,
+                parameters=[yaml_path, sim_params],
+                remappings=image_remaps + [("odom", "/odom_vo")],
+            )
         )
-    )
     rtab_params = {
         **sim_params,
         "Mem/IncrementalMemory": "false" if localization else "true",
@@ -140,6 +143,7 @@ def _setup(context, *_args, **_kwargs):
             name="rtabmap",
             output=output,
             parameters=[yaml_path, rtab_params],
+            arguments=["-d"] if delete_db else [],
             remappings=image_remaps + [("odom", "/odom")],
         )
     )
@@ -159,6 +163,16 @@ def generate_launch_description() -> LaunchDescription:
             DeclareLaunchArgument("slam", default_value="true"),
             DeclareLaunchArgument("database", default_value=""),
             DeclareLaunchArgument("start_odom_mux", default_value="true"),
+            DeclareLaunchArgument(
+                "start_vo",
+                default_value="true",
+                description="Start rgbd_odometry on /odom_vo. False when the VO stack already did.",
+            ),
+            DeclareLaunchArgument(
+                "delete_db",
+                default_value="false",
+                description="Pass -d so rtabmap wipes its database on start",
+            ),
             DeclareLaunchArgument("rsp", default_value="true"),
             DeclareLaunchArgument(
                 "output",

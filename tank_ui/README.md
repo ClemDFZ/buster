@@ -13,7 +13,7 @@ ros2 launch tank_ui ui.launch.py
 
 | Tab | Role |
 |-----|------|
-| **ROS** | Start/Stop stacks (`pantilt`, `base`, `record`, `viz`, `foxglove`, `vlm`, `track`) + node status (red/orange/green) + log tail |
+| **ROS** | Start/Stop stacks (`pantilt`, `base`, `vo`, `slam`, `record`, `viz`, `foxglove`, `vlm`, `track`) + node status (red/orange/green) + log tail |
 | **Pantilt** | Vel / angles / IDLE·HOMING·RUNNING / Go(0,0) / Stop |
 | **Tracking** | MJPEG stream + TrackTarget goal + motion_enable toggle |
 | **Odom** | RealSense color + `/odom` (Mega si présent) |
@@ -26,7 +26,8 @@ Stop = `SIGINT` to process group, then leftover nodes whose `__node:=` matches t
 `conflicts` stops the other stack before start. Record conflicts with Base and Pantilt (one Mega, one RealSense).  
 Foxglove : `tank_viz/foxglove.launch.py` → `ws://<orin-ip>:8765`.  
 3D : frame `odom`, Robot (URDF), topic `/odom` (Pose/Path). Image : `/csi_cam/image_raw/compressed`.  
-Mouvement = stack **Base** (`mega_bridge` → `/odom` + TF) + **Viz** `static_base:=false`. RealSense n’est pas dans Viz (optionnel dans Base, pas besoin pour l’odom roues).
+Mouvement = stack **Base** (`mega_bridge` → `/odom` + TF) + **Viz** `static_base:=false`. RealSense n’est pas dans Viz (optionnel dans Base, pas besoin pour l’odom roues).  
+Cartographie = stack **SLAM** (`tank_slam`, `start_odom_mux:=false`, `start_vo:=false`, `rsp:=false`) → `/grid_map` + TF `map→odom`. La VO reste le stack **VO**. Foxglove 3D : frame `map`, layout `tank_slam/foxglove/tank_slam.json`.
 
 ## Tracking
 

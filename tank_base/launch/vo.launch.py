@@ -4,7 +4,8 @@
 Needs RealSense already up (stack Base) and robot_state_publisher (stack Viz)
 so frame_id=base_footprint can reach the camera optical frames.
 
-Stitches the missing URDF↔driver link: realsense_link → camera_link (identity).
+The URDF already publishes camera_link (X out of the lens) from realsense_link.
+camera_tf stays off so this launch does not add a second parent for camera_link.
 """
 from __future__ import annotations
 
@@ -33,8 +34,8 @@ def generate_launch_description():
         [
             DeclareLaunchArgument(
                 "camera_tf",
-                default_value="true",
-                description="static TF realsense_link → camera_link (identity)",
+                default_value="false",
+                description="static TF realsense_link → camera_link. Off: the URDF owns camera_link.",
             ),
             LogInfo(
                 msg="[vo] rgbd_odometry → /odom_vo (publish_tf=false). "

@@ -75,6 +75,15 @@ def _setup(context, *args, **kwargs):
         )
     )
 
+    slam_raw = LaunchConfiguration("slam").perform(context).strip().lower()
+    if slam_raw == "":
+        # Real bringup stays mapping-off. Replay and sim default to mapping on.
+        slam_on = "false" if mode == "real" else "true"
+    elif slam_raw in ("1", "true", "yes", "on"):
+        slam_on = "true"
+    else:
+        slam_on = "false"
+
     if mode == "replay":
         if distro == "jazzy":
             actions.append(
@@ -91,7 +100,7 @@ def _setup(context, *args, **kwargs):
                     ("bag", LaunchConfiguration("bag").perform(context)),
                     ("rate", LaunchConfiguration("rate").perform(context)),
                     ("start_offset", LaunchConfiguration("start_offset").perform(context)),
-                    ("slam", LaunchConfiguration("slam").perform(context)),
+                    ("slam", slam_on),
                     ("odom_source", LaunchConfiguration("odom").perform(context)),
                     ("foxglove", "true"),
                 ],
@@ -207,6 +216,20 @@ def _setup(context, *args, **kwargs):
                 ],
             )
         )
+    if slam_on == "true":
+        actions.extend(
+            _include(
+                "tank_slam",
+                "launch/slam.launch.py",
+                [
+                    ("start_odom_mux", "false"),
+                    ("start_vo", "false"),
+                    ("rsp", "false"),
+                    ("joints", "false"),
+                    ("delete_db", LaunchConfiguration("slam_delete_db").perform(context)),
+                ],
+            )
+        )
     return actions
 
 
@@ -243,6 +266,13 @@ def generate_launch_description() -> LaunchDescription:
             DeclareLaunchArgument("csi", default_value="auto"),
             DeclareLaunchArgument("pantilt_port", default_value="auto"),
             DeclareLaunchArgument("static_base", default_value="auto"),
+            DeclareLaunchArgument(
+                "slam",
+                default_value="",
+                description="true|false. Empty: off on real, on for replay. "
+                "Real mode includes tank_slam without a second odom_mux or VO.",
+            ),
+            DeclareLaunchArgument("slam_delete_db", default_value="true"),
             # sim
             DeclareLaunchArgument("gui", default_value="false"),
             DeclareLaunchArgument("rtabmap", default_value="true"),
@@ -257,7 +287,6 @@ def generate_launch_description() -> LaunchDescription:
             DeclareLaunchArgument("bag", default_value=""),
             DeclareLaunchArgument("rate", default_value="1.0"),
             DeclareLaunchArgument("start_offset", default_value="0.0"),
-            DeclareLaunchArgument("slam", default_value="true"),
             OpaqueFunction(function=_setup),
         ]
     )

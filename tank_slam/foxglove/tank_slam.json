@@ -1,0 +1,53 @@
+{
+  "configById": {
+    "3D!map": {
+      "cameraState": {
+        "distance": 8,
+        "perspective": true,
+        "phi": 55,
+        "thetaOffset": 40,
+        "fovy": 45,
+        "near": 0.05,
+        "far": 80,
+        "targetOffset": [0, 0, 0]
+      },
+      "followMode": "follow-pose",
+      "followTf": "base_footprint",
+      "scene": {
+        "enableStats": false,
+        "labelScale": 1,
+        "backgroundColor": "#111111"
+      },
+      "topics": {
+        "/grid_map": { "visible": true },
+        "/tf": { "visible": true },
+        "/tf_static": { "visible": true },
+        "/path/fused": { "visible": true },
+        "/path/wheel": { "visible": false },
+        "/path/vo": { "visible": false }
+      }
+    },
+    "Image!rs": {
+      "cameraInfoTopic": "/camera/camera/color/camera_info",
+      "imageTopic": "/camera/camera/color/image_raw/compressed",
+      "synchronizationMode": "closest"
+    },
+    "RawMessages!src": {
+      "topicPath": "/odom_source"
+    }
+  },
+  "globalVariables": {},
+  "userNodes": {},
+  "playbackConfig": { "speed": 1 },
+  "layout": {
+    "direction": "row",
+    "first": "3D!map",
+    "second": {
+      "direction": "column",
+      "first": "Image!rs",
+      "second": "RawMessages!src",
+      "splitPercentage": 72
+    },
+    "splitPercentage": 68
+  }
+}

@@ -29,8 +29,12 @@ rtabmap:
     wait_for_transform: 0.3
     queue_size: 30
     qos: 1
+    subscribe_odom: true
+    publish_tf: true
     Reg/Force3DoF: "true"
     Grid/FromDepth: "true"
+    Grid/RayTracing: "true"
+    Grid/MaxObstacleHeight: "2.0"
     Grid/3D: "false"
     Grid/RangeMax: "5.0"
     Rtabmap/DetectionRate: "2.0"

@@ -21,8 +21,10 @@ odom_gt: /odom_gt              # sim ground truth, no TF (Isaac: /tank/odom_gt r
 odom_gt_error: /odom_gt_error  # [dx, dy, dyaw, dist] when odom_mux gt_topic is set
 path_gt: /path/gt              # Isaac bridge publishes the ground-truth path
 slam_gt_error: /slam_gt_error  # Isaac: [dx, dy, dyaw, dist], GT minus map->base_footprint
+grid_map: /grid_map            # tank_slam rtabmap occupancy (frame map)
 
 # TF
+map_frame: map
 odom_frame: odom
 base_frame: base_footprint
 imu_frame: mpu_link
