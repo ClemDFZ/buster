@@ -14,25 +14,23 @@ static bool g_rcArmed = false;
 static float g_rcScale = 1.0f;
 static uint8_t g_rcLq = 0;
 static unsigned long g_rcStatsMs = 0;
+static bool g_rcChannels = false;
+static int g_us[16];
+static unsigned long g_rcStreamMs = 0;
 
 static bool rcSwitchOn(int us) { return us >= 1500; }
 
+/** ±8 % autour du neutre de chaque axe : consigne nulle, donc PWM 0. */
 static float rcStick(int v) {
-  if (v > -3 && v < 3) {
+  if (v > -8 && v < 8) {
     return 0.0f;
   }
   return Car::clampUnit((float)v / 100.0f);
 }
 
-/** Paquets UART sans LQ (failsafe RX, TX éteint) ne comptent pas comme un signal radio. */
+/** Trames canaux fraîches. Ce RX n'envoie pas de Link Statistics, LQ reste à 0. */
 static bool rcHasRadio() {
-  if (!g_crsf.isLinkUp() || g_rcStatsMs == 0) {
-    return false;
-  }
-  if ((millis() - g_rcStatsMs) > cfg::kRcStatsTimeoutMs) {
-    return false;
-  }
-  return g_rcLq > 0;
+  return g_crsf.isLinkUp() && g_rcChannels;
 }
 
 static void rcOnLinkStats(crsfLinkStatistics_t* ls) {
@@ -62,7 +60,28 @@ static void rcOnLinkDown() {
   rcLeaveRemote();
 }
 
+static void rcStream(unsigned long now) {
+  if (now - g_rcStreamMs < 50UL) {
+    return;
+  }
+  g_rcStreamMs = now;
+  Serial.print(F("RC,"));
+  Serial.print(now);
+  Serial.print(',');
+  Serial.print(g_rcLq);
+  for (uint8_t i = 0; i < 16; i++) {
+    Serial.print(',');
+    Serial.print(g_us[i]);
+  }
+  Serial.write('\n');
+  Serial.write((uint8_t)0);
+}
+
 static void rcOnChannels() {
+  for (uint8_t i = 0; i < 16; i++) {
+    g_us[i] = g_crsf.getChannel(i + 1);
+  }
+  g_rcChannels = true;
   if (!rcHasRadio()) {
     rcLeaveRemote();
     return;
@@ -72,6 +91,13 @@ static void rcOnChannels() {
   const int pitch = constrain(map(g_crsf.getChannel(3), 1000, 2000, -100, 100), -100, 100);
   const int roll = -constrain(map(g_crsf.getChannel(2), 1000, 2000, -100, 100), -100, 100);
   const int yaw = -constrain(map(g_crsf.getChannel(4), 1000, 2000, -100, 100), -100, 100);
+  const int ch9 = g_crsf.getChannel(9);
+  float scale = 1.0f;
+  if (ch9 >= 800 && ch9 <= 2200) {
+    const int lp = constrain(ch9, 1000, 2000);
+    scale = (float)(lp - 1000) / 1000.0f;
+  }
+  g_rcScale = scale;
   const bool armed = rcSwitchOn(g_crsf.getChannel(5));
   const bool remote = rcSwitchOn(g_crsf.getChannel(6));
 
@@ -98,14 +124,7 @@ static void rcOnChannels() {
     return;
   }
 
-  const int ch9 = g_crsf.getChannel(9);
-  float scale = 1.0f;
-  if (ch9 >= 800 && ch9 <= 2200) {
-    const int lp = constrain(ch9, 1000, 2000);
-    scale = (float)(lp - 1000) / 1000.0f;
-  }
-  g_rcScale = scale;
-  car.set_car_setpoints(rcStick(pitch) * scale, rcStick(roll) * scale, rcStick(yaw) * scale);
+  car.set_car_setpoints(rcStick(pitch) * g_rcScale, rcStick(roll) * g_rcScale, rcStick(yaw) * g_rcScale);
   car.nudgeOuterLoop();
 }
 
@@ -123,6 +142,7 @@ void update() {
   if (g_rcRemote && !rcHasRadio()) {
     rcLeaveRemote();
   }
+  rcStream(millis());
 }
 
 bool remote() { return g_rcRemote; }
@@ -130,5 +150,4 @@ bool armed() { return g_rcArmed; }
 bool linkUp() { return g_rcLink; }
 uint8_t lq() { return g_rcLq; }
 float scale() { return g_rcScale; }
-
 }  // namespace rc
