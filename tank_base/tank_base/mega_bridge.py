@@ -91,6 +91,11 @@ class MegaBridge(Node):
         self._stop = threading.Event()
         self._connected = False
         self._last_miss_log = 0.0
+        self._rx_bytes = 0
+        self._rx_cobs = 0
+        self._rx_ok = 0
+        self._rx_drop = 0
+        self._rx_ascii = 0
 
         self._odom_pub = self.create_publisher(Odometry, self._odom_topic, 10)
         self._imu_pub = self.create_publisher(Imu, "/imu/data_raw", qos_profile_sensor_data)
@@ -117,6 +122,7 @@ class MegaBridge(Node):
         period = 1.0 / max(self._cmd_rate, 1.0)
         self.create_timer(period, self._cmd_tick)
         self.create_timer(max(self._reconnect_period, 0.5), self._reconnect_tick)
+        self.create_timer(2.0, self._rx_stats_tick)
 
     def _try_connect(self, log_miss: bool = False) -> bool:
         port = resolve_mega_port(self._port_pref)
@@ -133,7 +139,8 @@ class MegaBridge(Node):
             if log_miss:
                 self.get_logger().warn(f"[mega] open failed {port}: {exc}")
             return False
-        time.sleep(0.25)
+        # ttyACM DTR resets the Mega; bootloader eats bytes for ~1 s.
+        time.sleep(2.0)
         try:
             ser.reset_input_buffer()
             ser.write(f"BIN:{self._bin_ms}\n".encode("ascii"))
@@ -215,8 +222,10 @@ class MegaBridge(Node):
         with self._cmd_lock:
             age = now - self._last_cmd_t
             cmd = self._cmd
+        # Do not spam STOP: Mega ACKs "> ok stop" in ASCII, which concatenates
+        # into the next COBS frame (delimiter is 0x00 only) and every DriveFrame
+        # fails CRC. Idle = silence; firmware already stops after 300 ms.
         if self._last_cmd_t == 0.0 or age > self._cmd_timeout:
-            self._write_line("STOP")
             return
         vx = float(cmd.linear.x)
         vy = float(cmd.linear.y)
@@ -240,8 +249,17 @@ class MegaBridge(Node):
                 continue
             if not chunk:
                 continue
+            self._rx_bytes += len(chunk)
             self._rx_buf.extend(chunk)
             self._drain_rx()
+
+    def _rx_stats_tick(self) -> None:
+        if not self._connected:
+            return
+        self.get_logger().info(
+            f"[mega] rx bytes={self._rx_bytes} cobs={self._rx_cobs} "
+            f"ok={self._rx_ok} drop={self._rx_drop} ascii={self._rx_ascii}"
+        )
 
     def _drain_rx(self) -> None:
         while True:
@@ -255,13 +273,23 @@ class MegaBridge(Node):
             del self._rx_buf[: i + 1]
             if not block:
                 continue
+            self._rx_cobs += 1
+            # Mega ASCII ACKs ("> ok stop") have no 0x00; they glue onto the
+            # next COBS packet. Drop chunks that are clearly ASCII prompts.
+            if block.lstrip()[:1] == b">":
+                self._rx_ascii += 1
+                self._rx_drop += 1
+                continue
             try:
                 raw = cobs_decode(block)
             except ValueError:
+                self._rx_drop += 1
                 continue
             fr = parse_drive_frame(raw)
             if fr is None:
+                self._rx_drop += 1
                 continue
+            self._rx_ok += 1
             self._handle_frame(fr)
 
     def _handle_frame(self, fr) -> None:
