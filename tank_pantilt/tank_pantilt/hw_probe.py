@@ -19,15 +19,46 @@ class ProbeResult:
     detail: str
 
 
+_MEGA_IDS = ("arduino", "mega", "2341", "2a03")
+
+
 def list_serial_ports() -> List[str]:
     """Prefer ttyUSB* then ttyACM*."""
     return sorted(glob.glob("/dev/ttyUSB*")) + sorted(glob.glob("/dev/ttyACM*"))
 
 
+def _by_id_name(port: str) -> str:
+    real = os.path.realpath(port)
+    root = "/dev/serial/by-id"
+    if not os.path.isdir(root):
+        return ""
+    for name in os.listdir(root):
+        link = os.path.join(root, name)
+        try:
+            if os.path.realpath(link) == real:
+                return name.lower()
+        except OSError:
+            continue
+    return ""
+
+
+def is_mega_port(port: str) -> bool:
+    ident = _by_id_name(port)
+    return any(mark in ident for mark in _MEGA_IDS)
+
+
+def list_esp_ports() -> List[str]:
+    """Serial ports that are not the Arduino Mega."""
+    return [port for port in list_serial_ports() if not is_mega_port(port)]
+
+
 def probe_esp(preferred: str = "auto") -> ProbeResult:
-    ports = list_serial_ports()
-    if preferred and preferred != "auto" and os.path.exists(preferred):
-        return ProbeResult("esp", True, f"port {preferred} exists")
+    ports = list_esp_ports()
+    if preferred and preferred != "auto":
+        if is_mega_port(preferred):
+            return ProbeResult("esp", False, f"{preferred} is the Mega, not the ESP")
+        if os.path.exists(preferred):
+            return ProbeResult("esp", True, f"port {preferred} exists")
     if preferred == "auto" and ports:
         return ProbeResult("esp", True, f"auto → {ports[0]} (candidates: {', '.join(ports)})")
     if ports:
@@ -36,16 +67,16 @@ def probe_esp(preferred: str = "auto") -> ProbeResult:
             False,
             f"{preferred} missing; other ports: {', '.join(ports)} (set serial_port:=...)",
         )
-    return ProbeResult("esp", False, f"{preferred} missing; no ttyUSB/ttyACM found")
+    return ProbeResult("esp", False, f"{preferred} missing; no ESP serial (Mega ports skipped)")
 
 
 def resolve_esp_port(preferred: str = "auto") -> Optional[str]:
-    if preferred and preferred != "auto" and os.path.exists(preferred):
-        return preferred
-    if preferred == "auto":
-        ports = list_serial_ports()
-        return ports[0] if ports else None
-    return preferred if os.path.exists(preferred) else None
+    if preferred and preferred != "auto":
+        if os.path.exists(preferred) and not is_mega_port(preferred):
+            return preferred
+        return None
+    ports = list_esp_ports()
+    return ports[0] if ports else None
 
 
 def probe_mjpeg(url: str, timeout_s: float = 1.5) -> ProbeResult:
