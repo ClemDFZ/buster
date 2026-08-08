@@ -3,6 +3,7 @@ from pathlib import Path
 
 from tank_record.profiles import (
     bag_directory,
+    bag_record_command,
     bag_storage_id,
     decompress_pairs,
     load_profiles,
@@ -52,3 +53,10 @@ def test_bag_directory_name():
     path = bag_directory("/tmp/bags", "loop A", when)
     assert path.name == "20261124_150405_loop-A"
     assert sanitize_label("  ") == "run"
+
+
+def test_bag_record_command():
+    cmd = bag_record_command("mcap", "/tmp/bags/run", ["/imu/data_raw", "/odom_wheel"])
+    assert cmd[:6] == ["ros2", "bag", "record", "-s", "mcap", "-o"]
+    assert cmd[6] == "/tmp/bags/run"
+    assert cmd[7:] == ["/imu/data_raw", "/odom_wheel"]

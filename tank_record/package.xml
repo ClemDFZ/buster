@@ -10,6 +10,7 @@
   <buildtool_depend>ament_python</buildtool_depend>
 
   <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>nav_msgs</exec_depend>
   <exec_depend>std_msgs</exec_depend>
@@ -20,7 +21,6 @@
   <exec_depend>image_transport</exec_depend>
   <exec_depend>ros2bag</exec_depend>
   <exec_depend>rosbag2_storage_mcap</exec_depend>
-  <exec_depend>topic_tools</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>tank_base</exec_depend>
   <exec_depend>tank_pantilt</exec_depend>

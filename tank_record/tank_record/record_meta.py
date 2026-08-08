@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import socket
 import subprocess
 import time
@@ -16,7 +17,10 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import CameraInfo, CompressedImage, Image, Imu, JointState
 from std_msgs.msg import Float32MultiArray
+from std_srvs.srv import Trigger
 from tf2_msgs.msg import TFMessage
+
+from tank_record.profiles import bag_record_command, bag_storage_id
 
 TOPIC_TYPES = {
     "/imu/data_raw": (Imu, qos_profile_sensor_data),
@@ -95,6 +99,9 @@ class RecordMeta(Node):
         self.declare_parameter("profile", "default")
         self.declare_parameter("note", "")
         self.declare_parameter("topics", [""])
+        self.declare_parameter("storage", "")
+        self.declare_parameter("autostart", True)
+        self.declare_parameter("drive_enable", False)
 
         self._bag_dir = Path(str(self.get_parameter("bag_dir").value)).expanduser()
         self._label = str(self.get_parameter("label").value)
@@ -108,6 +115,13 @@ class RecordMeta(Node):
         self._hz = {topic: 0.0 for topic in self._topics}
         self._meta_written = False
         self._window_t = time.monotonic()
+        self._drive_enable = bool(self.get_parameter("drive_enable").value)
+        storage = str(self.get_parameter("storage").value).strip()
+        self._storage = storage or bag_storage_id()
+        self._bag_on = False
+        self._bag_proc: subprocess.Popen | None = None
+        self.create_service(Trigger, "/record/bag_start", self._on_bag_start)
+        self.create_service(Trigger, "/record/bag_stop", self._on_bag_stop)
 
         for topic in self._topics:
             kind = _type_for(topic)
@@ -116,10 +130,17 @@ class RecordMeta(Node):
             msg_type, qos = kind
             self.create_subscription(msg_type, topic, self._on_msg(topic), qos)
 
-        self._write_meta(ended=None)
-        self._write_status(active=True)
         self.create_timer(1.0, self._tick)
-        self.get_logger().info(f"[record] bag {self._bag_dir} profile={self._profile}")
+        if bool(self.get_parameter("autostart").value):
+            ok, message = self._spawn_bag()
+            self.get_logger().info(f"[record] autostart {message}")
+            if not ok:
+                self._write_status(active=False)
+        else:
+            self._write_status(active=False)
+            self.get_logger().info(
+                f"[record] waiting /record/bag_start → {self._bag_dir} profile={self._profile}"
+            )
 
     def _on_msg(self, topic: str):
         def _cb(_msg) -> None:
@@ -152,16 +173,16 @@ class RecordMeta(Node):
             "hostname": socket.gethostname(),
             "bag_dir": str(self._bag_dir),
             "topics": self._topics,
-            "drive_enable": False,
+            "drive_enable": self._drive_enable,
         }
 
     def _write_meta(self, ended: str | None) -> None:
         text = yaml.safe_dump(self._meta(ended), sort_keys=False)
         sidecar = Path(str(self._bag_dir) + ".meta.yaml")
         _atomic_write(sidecar, text)
+        self._meta_written = True
         if self._bag_dir.is_dir():
             _atomic_write(self._bag_dir / "meta.yaml", text)
-            self._meta_written = True
 
     def _write_status(self, active: bool) -> None:
         rates = {
@@ -188,14 +209,81 @@ class RecordMeta(Node):
         for topic, count in list(self._window.items()):
             self._hz[topic] = count / dt
             self._window[topic] = 0
-        if not self._meta_written:
+        proc = self._bag_proc
+        if self._bag_on and proc is not None and proc.poll() is not None:
+            self._bag_on = False
+            self.get_logger().warn("[record] rosbag exited")
+        if self._bag_on and not (self._bag_dir / "meta.yaml").is_file():
             self._write_meta(ended=None)
+        self._write_status(active=self._bag_on)
+
+    def _spawn_bag(self) -> tuple[bool, str]:
+        proc = self._bag_proc
+        if proc is not None and proc.poll() is None:
+            return True, "already recording"
+        if not self._topics:
+            return False, "no topics in profile"
+        cmd = bag_record_command(self._storage, str(self._bag_dir), self._topics)
+        try:
+            self._bag_proc = subprocess.Popen(cmd, start_new_session=True)
+        except OSError as exc:
+            self._bag_on = False
+            return False, str(exc)
+        self._bag_on = True
+        self._started = time.strftime("%Y-%m-%dT%H:%M:%S")
+        self._write_meta(ended=None)
         self._write_status(active=True)
+        self.get_logger().info(f"[record] bag {self._bag_dir}")
+        return True, "recording"
+
+    def _stop_bag_proc(self, wait_s: float = 0.0) -> None:
+        proc = self._bag_proc
+        self._bag_on = False
+        if proc is None or proc.poll() is not None:
+            self._bag_proc = None
+            return
+        try:
+            os.killpg(proc.pid, signal.SIGINT)
+        except (ProcessLookupError, OSError):
+            self._bag_proc = None
+            return
+        if wait_s <= 0.0:
+            return
+        try:
+            proc.wait(timeout=wait_s)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except (ProcessLookupError, OSError):
+                pass
+        self._bag_proc = None
+
+    def _on_bag_start(self, _request: Trigger.Request, response: Trigger.Response) -> Trigger.Response:
+        ok, message = self._spawn_bag()
+        response.success = ok
+        response.message = message
+        return response
+
+    def _on_bag_stop(self, _request: Trigger.Request, response: Trigger.Response) -> Trigger.Response:
+        self._stop_bag_proc(wait_s=0.0)
+        ended = time.strftime("%Y-%m-%dT%H:%M:%S")
+        try:
+            self._write_meta(ended=ended)
+            self._write_status(active=False)
+        except OSError as exc:
+            response.success = False
+            response.message = str(exc)
+            return response
+        response.success = True
+        response.message = "bag stopped"
+        return response
 
     def destroy_node(self) -> bool:
         ended = time.strftime("%Y-%m-%dT%H:%M:%S")
         try:
-            self._write_meta(ended=ended)
+            self._stop_bag_proc(wait_s=5.0)
+            if self._meta_written:
+                self._write_meta(ended=ended)
             self._write_status(active=False)
         except Exception as exc:
             self.get_logger().warn(f"[record] meta flush failed: {exc}")

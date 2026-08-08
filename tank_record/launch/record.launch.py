@@ -9,7 +9,6 @@ from ament_index_python.packages import PackageNotFoundError, get_package_share_
 from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
-    ExecuteProcess,
     IncludeLaunchDescription,
     LogInfo,
     OpaqueFunction,
@@ -57,12 +56,12 @@ def _setup(context, *_args, **_kwargs):
                 "(sudo apt install ros-humble-rosbag2-storage-mcap); using sqlite3"
             )
         )
-    actions.append(
-        ExecuteProcess(
-            cmd=["ros2", "bag", "record", "-s", storage, "-o", bag_dir, *topics],
-            output="screen",
+    bag_now = _truthy(LaunchConfiguration("bag").perform(context))
+    drive_enable = _truthy(LaunchConfiguration("drive_enable").perform(context))
+    if not bag_now:
+        actions.append(
+            LogInfo(msg="[tank_record] bag waiting for /record/bag_start")
         )
-    )
     actions.append(
         Node(
             package="tank_record",
@@ -76,6 +75,9 @@ def _setup(context, *_args, **_kwargs):
                     "profile": profile_name,
                     "note": note,
                     "topics": topics,
+                    "storage": storage,
+                    "autostart": bag_now,
+                    "drive_enable": drive_enable,
                 }
             ],
         )
@@ -92,25 +94,33 @@ def _setup(context, *_args, **_kwargs):
             throttled = topic + "_throttle"
             actions.append(
                 Node(
-                    package="topic_tools",
-                    executable="throttle",
+                    package="tank_record",
+                    executable="image_throttle",
                     name="throttle_" + _safe_name(topic),
                     output="screen",
-                    arguments=["messages", topic, f"{max_hz:.1f}", throttled],
+                    parameters=[
+                        {
+                            "in_topic": topic,
+                            "out_topic": throttled,
+                            "max_hz": max_hz,
+                        }
+                    ],
                 )
             )
             source = throttled
         out_suffix = "/compressedDepth" if transport == "compressedDepth" else "/compressed"
         actions.append(
             Node(
-                package="image_transport",
-                executable="republish",
+                package="tank_record",
+                executable="image_compress",
                 name="compress_" + _safe_name(topic),
                 output="screen",
-                arguments=["raw", transport],
-                remappings=[
-                    ("in", source),
-                    ("out" + out_suffix, topic + out_suffix),
+                parameters=[
+                    {
+                        "in_topic": source,
+                        "out_topic": topic + out_suffix,
+                        "transport": transport,
+                    }
                 ],
             )
         )
@@ -124,7 +134,7 @@ def _setup(context, *_args, **_kwargs):
                         os.path.join(base_share, "launch", "tank_base.launch.py")
                     ),
                     launch_arguments={
-                        "drive_enable": "false",
+                        "drive_enable": "true" if drive_enable else "false",
                         "publish_tf": "true",
                     }.items(),
                 )
@@ -155,7 +165,17 @@ def generate_launch_description() -> LaunchDescription:
             DeclareLaunchArgument(
                 "bringup",
                 default_value="true",
-                description="Start tank_base drive_enable:=false and tank_pantilt",
+                description="Start tank_base and tank_pantilt",
+            ),
+            DeclareLaunchArgument(
+                "bag",
+                default_value="true",
+                description="Start rosbag immediately. False: wait for /record/bag_start",
+            ),
+            DeclareLaunchArgument(
+                "drive_enable",
+                default_value="false",
+                description="True: Mega follows /cmd_vel (USB slave). False: radio keeps the wheels",
             ),
             OpaqueFunction(function=_setup),
         ]

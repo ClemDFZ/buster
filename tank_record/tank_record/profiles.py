@@ -32,6 +32,11 @@ def sanitize_label(label: str) -> str:
     return cleaned[:40]
 
 
+def bag_record_command(storage: str, bag_dir: str, topics: Sequence[str]) -> List[str]:
+    """ros2 bag record argv. The output directory must not exist yet."""
+    return ["ros2", "bag", "record", "-s", storage, "-o", str(bag_dir), *list(topics)]
+
+
 def bag_directory(root: Path | str, label: str, when: datetime | None = None) -> Path:
     when = when or datetime.now()
     name = when.strftime("%Y%m%d_%H%M%S") + "_" + sanitize_label(label)

@@ -24,6 +24,8 @@ setup(
     entry_points={
         "console_scripts": [
             "record_meta = tank_record.record_meta:main",
+            "image_throttle = tank_record.image_throttle:main",
+            "image_compress = tank_record.image_compress:main",
         ],
     },
 )
