@@ -19,7 +19,7 @@ install(DIRECTORY launch config assets test
   DESTINATION share/${PROJECT_NAME}
 )
 
-install(FILES README.md PROGRESS.md
+install(FILES README.md
   DESTINATION share/${PROJECT_NAME}
 )
 
