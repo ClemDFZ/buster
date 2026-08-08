@@ -53,3 +53,5 @@ rtabmap:
     Grid/FromDepth: "true"
     Grid/3D: "false"
     Grid/RangeMax: "5.0"
+    Grid/RayTracing: "true"
+    Grid/MaxObstacleHeight: "2.0"
