@@ -100,6 +100,30 @@ pre.log {
   overflow: auto;
   min-height: 10rem;
 }
+table.bags {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+table.bags th {
+  text-align: left;
+  color: #888;
+  font-weight: 500;
+  padding: 0.15rem 0.7rem 0.4rem 0;
+}
+table.bags td {
+  padding: 0.18rem 0.7rem 0.18rem 0;
+  vertical-align: top;
+}
+table.bags td.num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+table.bags td.name { word-break: break-all; }
+table.bags tr.live td { color: #8d8; }
+table.bags .empty { color: #888; }
 .badge {
   display: inline-block;
   padding: 0.12rem 0.45rem;
@@ -113,7 +137,7 @@ pre.log {
 
 .stack-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 0.75rem;
   margin-bottom: 1rem;
 }
@@ -146,6 +170,17 @@ pre.log {
   font-size: 0.72rem;
   opacity: 0.7;
   margin: 0.35rem 0;
+}
+.stack.crashed { border-color: #7f1d1d; }
+.stack-err {
+  color: #f0a0a0;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  margin: 0.2rem 0 0.15rem;
+  max-height: 4.6rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 .pid-grid {
   display: grid;
@@ -192,6 +227,32 @@ pre.log {
   font-size: 0.85rem;
 }
 .hidden { display: none; }
+.joys { display: flex; gap: 1.4rem; justify-content: center; flex-wrap: wrap; }
+.joy-col { text-align: center; }
+.joy {
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, #2c2c36 0%, #121216 72%);
+  border: 1px solid #3a3a44;
+  position: relative;
+  touch-action: none;
+  user-select: none;
+}
+.joy.off { opacity: 0.35; pointer-events: none; }
+.joy-knob {
+  width: 58px;
+  height: 58px;
+  margin-left: -29px;
+  margin-top: -29px;
+  border-radius: 50%;
+  background: #3d5afe;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  pointer-events: none;
+}
+.joy-cap { margin: 0.45rem 0 0; font-size: 0.85rem; }
 
 .sys-hud {
   display: flex;

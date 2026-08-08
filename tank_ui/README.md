@@ -24,6 +24,7 @@ ros2 launch tank_ui ui.launch.py
 Defined in `config/stacks.yaml`. Start = `Popen(ros2 launch …, start_new_session=True)`.  
 Stop = `SIGINT` to process group, then leftover nodes whose `__node:=` matches the stack. Logs → `/tmp/tank_ui/<stack>.log`.  
 `conflicts` stops the other stack before start. Record conflicts with Base and Pantilt (one Mega, one RealSense).  
+Crash = launch exit, `process has died` in the log, required node/topic missing after 12 s → card **red** + last error (VO/SLAM need `/camera/camera/color/image_raw`).
 Foxglove : `tank_viz/foxglove.launch.py` → `ws://<orin-ip>:8765`.  
 3D : frame `odom`, Robot (URDF), topic `/odom` (Pose/Path). Image : `/csi_cam/image_raw/compressed`.  
 Mouvement = stack **Base** (`mega_bridge` → `/odom` + TF) + **Viz** `static_base:=false`. RealSense n’est pas dans Viz (optionnel dans Base, pas besoin pour l’odom roues).  

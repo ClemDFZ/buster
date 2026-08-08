@@ -7,6 +7,8 @@ import math
 import re
 import threading
 import time
+
+import yaml
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -35,6 +37,9 @@ PAN_LIM_DEG = 180.0
 TILT_MIN_DEG = -75.0
 TILT_MAX_DEG = 0.0
 VEL_MAX_DPS = 60.0
+BASE_VMAX_M_S = 0.40
+BASE_WMAX_RAD_S = 1.5
+BASE_CMD_TIMEOUT_S = 0.30
 
 PID_DEFAULTS = {
     "kp_x": -0.07,
@@ -57,6 +62,55 @@ def _fmt_yaml_num(v: float) -> str:
     if "." not in s:
         s += ".0"
     return s
+
+
+def _stamp_s(value: Any) -> Optional[float]:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        return time.mktime(time.strptime(value.strip(), "%Y-%m-%dT%H:%M:%S"))
+    except ValueError:
+        return None
+
+
+def _yaml_duration_s(path: Path) -> Optional[float]:
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    info = data.get("rosbag2_bagfile_information")
+    if isinstance(info, dict):
+        dur = info.get("duration")
+        if isinstance(dur, dict):
+            ns = dur.get("nanoseconds")
+            if isinstance(ns, (int, float)) and ns > 0:
+                return float(ns) / 1e9
+    started = _stamp_s(data.get("started"))
+    ended = _stamp_s(data.get("ended"))
+    if started is not None and ended is not None and ended >= started:
+        return ended - started
+    return None
+
+
+def bag_duration_s(entry: Path, live: bool = False, started: Any = None, now: Optional[float] = None) -> Optional[float]:
+    """Recorded length in seconds.
+
+    Prefer rosbag2 metadata.yaml. Fall back to the sidecar meta started/ended
+    stamps. A bag still open uses the wall clock from its start stamp.
+    """
+    for path in (entry / "metadata.yaml", entry / "meta.yaml", Path(str(entry) + ".meta.yaml")):
+        if path.is_file():
+            duration = _yaml_duration_s(path)
+            if duration is not None:
+                return duration
+    if not live:
+        return None
+    start = _stamp_s(started)
+    if start is None:
+        return None
+    return max(0.0, (time.time() if now is None else now) - start)
 
 
 def _track_yaml_paths() -> list:
@@ -214,6 +268,15 @@ class UiServer(Node):
         self._vel_active = False
         self._cmd_lock = threading.Lock()
 
+        self._base_x = 0.0
+        self._base_y = 0.0
+        self._base_w = 0.0
+        self._base_stamp = 0.0
+        self._base_streaming = False
+        self._base_pub = self.create_publisher(Twist, "/cmd_vel", 10)
+        self._bag_start_cli = self.create_client(Trigger, "/record/bag_start")
+        self._bag_stop_cli = self.create_client(Trigger, "/record/bag_stop")
+
         self._vel_pub = self.create_publisher(Twist, "/pantilt/cmd_vel", 10)
         self._traj_pub = self.create_publisher(JointTrajectory, "/pantilt/joint_trajectory", 10)
         self._mode_pub = self.create_publisher(String, "/pantilt/mode", 10)
@@ -282,8 +345,9 @@ class UiServer(Node):
                     qos_profile_sensor_data,
                 )
 
-        # --- node status cache ---
+        # --- node / topic status cache ---
         self._live_nodes: set = set()
+        self._live_topics: set = set()
         self.create_timer(1.0 / max(self._status_hz, 0.5), self._poll_nodes)
 
         self._web_root = _resolve_web_root()
@@ -308,6 +372,7 @@ class UiServer(Node):
         self._mode = msg.data or "UNKNOWN"
 
     def _vel_tick(self) -> None:
+        self._base_tick()
         with self._cmd_lock:
             pan = self._cmd_pan_dps
             tilt = self._cmd_tilt_dps
@@ -320,6 +385,47 @@ class UiServer(Node):
         tw.angular.z = float(pan)
         tw.angular.y = float(tilt)
         self._vel_pub.publish(tw)
+
+    def _base_tick(self) -> None:
+        alive = self._lm.process_alive("record")
+        if not alive:
+            if self._base_streaming:
+                self._base_x = self._base_y = self._base_w = 0.0
+                self._publish_base(0.0, 0.0, 0.0)
+                self._base_streaming = False
+            return
+        now = time.monotonic()
+        if (now - self._base_stamp) > BASE_CMD_TIMEOUT_S:
+            x = y = w = 0.0
+        else:
+            x, y, w = self._base_x, self._base_y, self._base_w
+        self._base_streaming = True
+        self._publish_base(x, y, w)
+
+    def _publish_base(self, x: float, y: float, w: float) -> None:
+        tw = Twist()
+        tw.linear.x = float(x) * BASE_VMAX_M_S
+        tw.linear.y = float(y) * BASE_VMAX_M_S
+        tw.angular.z = float(w) * BASE_WMAX_RAD_S
+        self._base_pub.publish(tw)
+
+    def _set_base_cmd(self, x: float, y: float, w: float) -> dict:
+        if not self._lm.process_alive("record"):
+            self._base_x = self._base_y = self._base_w = 0.0
+            return {"ok": False, "message": "record mode is off"}
+
+        def unit(value: float) -> float:
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                return 0.0
+            return max(-1.0, min(1.0, number))
+
+        self._base_x = unit(x)
+        self._base_y = unit(y)
+        self._base_w = unit(w)
+        self._base_stamp = time.monotonic()
+        return {"ok": True, "x": self._base_x, "y": self._base_y, "yaw": self._base_w}
 
     def _set_vel(self, pan_dps: float, tilt_dps: float) -> None:
         with self._cmd_lock:
@@ -446,9 +552,13 @@ class UiServer(Node):
             if ns and ns != "/":
                 names.add(f"{ns.rstrip('/')}/{bare}".lstrip("/"))
         self._live_nodes = names
+        try:
+            self._live_topics = {t for t, _ in self.get_topic_names_and_types()}
+        except Exception:
+            pass
 
     def _stack_snapshot(self) -> dict:
-        statuses = self._lm.statuses(self._live_nodes)
+        statuses = self._lm.statuses(self._live_nodes, self._live_topics)
         by_cat: Dict[str, list] = {}
         for s in statuses:
             by_cat.setdefault(s["category"], []).append(s)
@@ -456,6 +566,49 @@ class UiServer(Node):
 
     def _bags_root(self) -> Path:
         return Path.home() / "tank_bags"
+
+    def _bag_rows(self, root: Path, current: dict) -> list:
+        if not root.is_dir():
+            return []
+        active_path = ""
+        if current.get("active"):
+            active_path = str(current.get("path") or "")
+        entries = sorted(
+            (entry for entry in root.iterdir() if entry.is_dir()),
+            key=lambda entry: entry.name,
+            reverse=True,
+        )
+        bags = []
+        for entry in entries:
+            has_bag = (entry / "metadata.yaml").is_file() or any(entry.glob("*.mcap")) or any(entry.glob("*.db3"))
+            if not has_bag:
+                continue
+            size = 0
+            for path in entry.rglob("*"):
+                if path.is_file():
+                    try:
+                        size += path.stat().st_size
+                    except OSError:
+                        continue
+            try:
+                live = bool(active_path) and Path(active_path).resolve() == entry.resolve()
+            except OSError:
+                live = False
+            bags.append(
+                {
+                    "name": entry.name,
+                    "path": str(entry),
+                    "bytes": size,
+                    "duration_s": bag_duration_s(
+                        entry,
+                        live=live,
+                        started=current.get("started") if live else None,
+                    ),
+                }
+            )
+            if len(bags) >= 40:
+                break
+        return bags
 
     def _record_state(self) -> dict:
         root = self._bags_root()
@@ -466,28 +619,14 @@ class UiServer(Node):
                 current = json.loads(status_path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):
                 current = {}
-        bags = []
-        if root.is_dir():
-            entries = sorted(
-                (entry for entry in root.iterdir() if entry.is_dir()),
-                key=lambda entry: entry.name,
-                reverse=True,
-            )
-            for entry in entries:
-                has_bag = (entry / "metadata.yaml").is_file() or any(entry.glob("*.mcap"))
-                if not has_bag:
-                    continue
-                size = 0
-                for path in entry.rglob("*"):
-                    if path.is_file():
-                        try:
-                            size += path.stat().st_size
-                        except OSError:
-                            continue
-                bags.append({"name": entry.name, "path": str(entry), "bytes": size})
-                if len(bags) >= 40:
-                    break
-        return {"current": current, "bags": bags}
+        bags = self._bag_rows(root, current)
+        mode = self._lm.process_alive("record")
+        return {
+            "current": current,
+            "bags": bags,
+            "mode": mode,
+            "bag": bool(current.get("active")) and mode,
+        }
 
     def _record_start(self, body: dict) -> dict:
         if "record" not in self._lm.list_defs():
@@ -495,13 +634,31 @@ class UiServer(Node):
         label = str(body.get("label") or "manual").strip() or "manual"
         profile = str(body.get("profile") or "default").strip() or "default"
         note = " ".join(str(body.get("note") or "").split())
+        extra = [f"label:={label}", f"profile:={profile}", "bag:=false", "drive_enable:=true"]
+        if note:
+            extra.append(f"note:={note}")
         result = self._lm.start(
             "record",
-            extra_args=[f"label:={label}", f"profile:={profile}", f"note:={note}"],
+            extra_args=extra,
         )
         result["label"] = label
         result["profile"] = profile
         return result
+
+    def _record_bag_start(self) -> dict:
+        if not self._lm.process_alive("record"):
+            return {"ok": False, "message": "active le mode record d'abord"}
+        return self._call_trigger(self._bag_start_cli)
+
+    def _record_stop(self) -> dict:
+        self._base_x = self._base_y = self._base_w = 0.0
+        self._base_stamp = 0.0
+        if self._base_streaming:
+            self._publish_base(0.0, 0.0, 0.0)
+            self._base_streaming = False
+        if self._bag_stop_cli.service_is_ready():
+            self._call_trigger(self._bag_stop_cli)
+        return self._lm.stop("record")
 
     # ---------- tracking ----------
     def _on_vlm_status(self, msg: String) -> None:
@@ -757,6 +914,7 @@ class UiServer(Node):
                 data = path.read_bytes()
                 self.send_response(200)
                 self.send_header("Content-Type", ctype)
+                self.send_header("Cache-Control", "no-cache")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
@@ -833,18 +991,31 @@ class UiServer(Node):
                     self._json(200, node._call_trigger(node._odom_zero_cli))
                     return
 
+                if path.startswith("/api/record/bag/start"):
+                    self._json(200, node._record_bag_start())
+                    return
+                if path.startswith("/api/record/bag/stop"):
+                    self._json(200, node._call_trigger(node._bag_stop_cli))
+                    return
                 if path.startswith("/api/record/start"):
                     self._json(200, node._record_start(d))
                     return
                 if path.startswith("/api/record/stop"):
-                    self._json(200, node._lm.stop("record"))
+                    self._json(200, node._record_stop())
+                    return
+                if path.startswith("/api/base/cmd"):
+                    self._json(200, node._set_base_cmd(d.get("x", 0.0), d.get("y", 0.0), d.get("yaw", 0.0)))
                     return
 
                 if path.startswith("/api/stack/start"):
                     self._json(200, node._lm.start(d.get("stack", "")))
                     return
                 if path.startswith("/api/stack/stop"):
-                    self._json(200, node._lm.stop(d.get("stack", "")))
+                    name = str(d.get("stack") or "")
+                    if name == "record":
+                        self._json(200, node._record_stop())
+                        return
+                    self._json(200, node._lm.stop(name))
                     return
 
                 if path.startswith("/api/vel") or path.startswith("/api/pantilt/vel"):

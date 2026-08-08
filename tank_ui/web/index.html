@@ -153,7 +153,7 @@
     <div class="row">
       <div class="card">
         <h2>Record</h2>
-        <p class="hint">One click starts the Mega read-only (radio keeps the wheels), RealSense, turret, CSI and the bag. Base and Pantilt are stopped first if they are already running.</p>
+        <p class="hint">Activer lance la Mega en slave USB, la RealSense, la tourelle et la CSI. Le rosbag ne démarre qu'avec le bouton Rosbag. Base et Pantilt déjà lancés sont arrêtés d'abord.</p>
         <label>label <input id="rec-label" type="text" value="manual" placeholder="loop-a"/></label>
         <label>profile
           <select id="rec-profile">
@@ -163,14 +163,33 @@
         </label>
         <label>note <input id="rec-note" type="text" placeholder="corridor loop"/></label>
         <div class="btns">
-          <button class="ok" onclick="recordStart()">Start</button>
+          <button class="ok" id="rec-arm" onclick="recordStart()">Activer</button>
+          <button class="ok" id="rec-bag" onclick="recordBag()" disabled>Rosbag</button>
           <button class="danger" onclick="recordStop()">Stop</button>
         </div>
         <pre id="rec-state">—</pre>
       </div>
+      <div class="card" id="rec-drive">
+        <h2>Slave USB <span id="rec-drive-state" class="hint">mode off</span></h2>
+        <div class="joys">
+          <div class="joy-col">
+            <div class="joy" id="joy-xy"><div class="joy-knob"></div></div>
+            <p class="joy-cap">vx / vy</p>
+          </div>
+          <div class="joy-col">
+            <div class="joy" id="joy-yaw"><div class="joy-knob"></div></div>
+            <p class="joy-cap">yaw</p>
+          </div>
+        </div>
+        <p class="hint" id="rec-cmd">vx 0.00 &nbsp; vy 0.00 &nbsp; yaw 0.00</p>
+      </div>
       <div class="card">
-        <h2>Bags</h2>
-        <pre id="rec-bags" class="log">—</pre>
+        <h2>Rosbags</h2>
+        <p class="hint">~/tank_bags — taille et durée</p>
+        <table class="bags" id="rec-bags">
+          <thead><tr><th>taille</th><th>durée</th><th>nom</th></tr></thead>
+          <tbody></tbody>
+        </table>
       </div>
     </div>
   </section>

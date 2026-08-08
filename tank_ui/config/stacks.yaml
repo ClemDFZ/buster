@@ -17,7 +17,7 @@ stacks:
   record:
     label: Record
     category: record
-    cmd: [ros2, launch, tank_record, record.launch.py]
+    cmd: [ros2, launch, tank_record, record.launch.py, bag:=false, drive_enable:=true]
     nodes_required: [record_meta]
     nodes_optional: [mega_bridge, camera, pantilt_bridge, csi_argus, csi_republish]
     conflicts: [base, pantilt]
@@ -27,12 +27,14 @@ stacks:
     cmd: [ros2, launch, tank_base, vo.launch.py]
     nodes_required: [rgbd_odometry]
     nodes_optional: [realsense_to_camera_link]
+    topics_required: [/camera/camera/color/image_raw]
   slam:
     label: SLAM
     category: base
     cmd: [ros2, launch, tank_slam, slam.launch.py, start_odom_mux:=false, start_vo:=false, rsp:=false, delete_db:=true]
     nodes_required: [rtabmap]
     nodes_optional: []
+    topics_required: [/camera/camera/color/image_raw]
   viz:
     label: Viz
     category: viz

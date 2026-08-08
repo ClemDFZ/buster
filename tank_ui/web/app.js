@@ -74,6 +74,16 @@ async function pollStacks() {
   }
 }
 
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  }[c]));
+}
+
 function renderStacks(byCat) {
   const grid = el("stack-grid");
   const order = ["pantilt", "base", "record", "viz", "foxglove", "vlm", "track"];
@@ -84,15 +94,21 @@ function renderStacks(byCat) {
     if (!list || !list.length) continue;
     for (const s of list) {
       const nodes = (s.nodes_present || [])
-        .map((n) => `<span style="color:#3a7">${n}</span>`)
-        .concat((s.nodes_missing || []).map((n) => `<span style="color:#b3261e">${n}</span>`))
+        .map((n) => `<span style="color:#3a7">${esc(n)}</span>`)
+        .concat((s.nodes_missing || []).map((n) => `<span style="color:#b3261e">${esc(n)}</span>`))
+        .concat((s.topics_missing || []).map((n) => `<span style="color:#b3261e">${esc(n)}</span>`))
         .join("");
-      html += `<div class="stack">
+      const err = s.last_error
+        ? `<div class="stack-err" title="${esc(s.last_error)}">${esc(s.last_error)}</div>`
+        : "";
+      const mark = s.crashed ? " crash" : "";
+      html += `<div class="stack${s.crashed ? " crashed" : ""}">
         <div class="stack-head">
-          <span class="dot ${s.color}" title="${s.color}"></span>
-          <strong>${s.label}</strong>
+          <span class="dot ${s.color}" title="${s.color}${mark}"></span>
+          <strong>${esc(s.label)}</strong>
         </div>
         <div class="nodes">${nodes || "—"}</div>
+        ${err}
         <div class="btns">
           <button class="ok" onclick="stackStart('${s.name}')">Start</button>
           <button class="danger" onclick="stackStop('${s.name}')">Stop</button>
@@ -484,16 +500,138 @@ function fmtBytes(n) {
   return value.toFixed(index ? 1 : 0) + " " + units[index];
 }
 
+function fmtDuration(sec) {
+  if (sec == null || !Number.isFinite(Number(sec)) || Number(sec) < 0) return "—";
+  const total = Math.round(Number(sec));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h) return h + " h " + String(m).padStart(2, "0") + " min";
+  if (m) return m + " min " + String(s).padStart(2, "0") + " s";
+  return s + " s";
+}
+
+const baseCmd = {x: 0, y: 0, yaw: 0};
+let recordMode = false;
+let recordBagOn = false;
+
+function setKnob(pad, dx, dy) {
+  const knob = pad.querySelector(".joy-knob");
+  knob.style.left = (50 + dx * 32) + "%";
+  knob.style.top = (50 + dy * 32) + "%";
+}
+
+function bindJoy(id, kind) {
+  const pad = el(id);
+  if (!pad) return;
+  const apply = (px, py) => {
+    const r = pad.getBoundingClientRect();
+    let dx = (px - (r.left + r.width / 2)) / (r.width / 2);
+    let dy = (py - (r.top + r.height / 2)) / (r.height / 2);
+    if (kind === "yaw") dy = 0;
+    const mag = Math.hypot(dx, dy) || 1;
+    if (mag > 1) {
+      dx /= mag;
+      dy /= mag;
+    }
+    if (Math.abs(dx) < 0.08) dx = 0;
+    if (Math.abs(dy) < 0.08) dy = 0;
+    setKnob(pad, dx, dy);
+    if (kind === "xy") {
+      baseCmd.y = dx;
+      baseCmd.x = -dy;
+    } else {
+      baseCmd.yaw = dx;
+    }
+    const cmd = el("rec-cmd");
+    if (cmd) {
+      cmd.textContent = "vx " + baseCmd.x.toFixed(2) + "   vy " + baseCmd.y.toFixed(2) + "   yaw " + baseCmd.yaw.toFixed(2);
+    }
+  };
+  const end = () => {
+    if (kind === "xy") {
+      baseCmd.x = 0;
+      baseCmd.y = 0;
+    } else {
+      baseCmd.yaw = 0;
+    }
+    setKnob(pad, 0, 0);
+    const cmd = el("rec-cmd");
+    if (cmd) {
+      cmd.textContent = "vx " + baseCmd.x.toFixed(2) + "   vy " + baseCmd.y.toFixed(2) + "   yaw " + baseCmd.yaw.toFixed(2);
+    }
+    postBase();
+  };
+  pad.addEventListener("pointerdown", (ev) => {
+    if (!recordMode) return;
+    pad.setPointerCapture(ev.pointerId);
+    apply(ev.clientX, ev.clientY);
+    postBase();
+  });
+  pad.addEventListener("pointermove", (ev) => {
+    if (!pad.hasPointerCapture(ev.pointerId)) return;
+    apply(ev.clientX, ev.clientY);
+  });
+  pad.addEventListener("pointerup", end);
+  pad.addEventListener("pointercancel", end);
+}
+
+function setDriveEnabled(on) {
+  ["joy-xy", "joy-yaw"].forEach((id) => {
+    const pad = el(id);
+    if (pad) pad.classList.toggle("off", !on);
+  });
+  const state = el("rec-drive-state");
+  if (state) state.textContent = on ? "vx/vy + yaw → /cmd_vel" : "mode off";
+  const arm = el("rec-arm");
+  const bag = el("rec-bag");
+  if (arm) arm.disabled = on;
+  if (bag) {
+    bag.disabled = !on;
+    bag.textContent = recordBagOn ? "Stop bag" : "Rosbag";
+    bag.className = recordBagOn ? "danger" : "ok";
+  }
+}
+
+async function postBase() {
+  if (!recordMode) return;
+  try {
+    await fetch("/api/base/cmd", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(baseCmd),
+    });
+  } catch (e) {
+    /* ignore */
+  }
+}
+
+bindJoy("joy-xy", "xy");
+bindJoy("joy-yaw", "yaw");
+setInterval(() => {
+  if (recordMode) postBase();
+}, 100);
+
 async function refreshRecord() {
   try {
     const j = await (await fetch("/api/record")).json();
     const cur = j.current || {};
+    recordMode = !!j.mode;
+    recordBagOn = !!j.bag;
+    setDriveEnabled(recordMode);
+    if (!recordMode) {
+      baseCmd.x = baseCmd.y = baseCmd.yaw = 0;
+      ["joy-xy", "joy-yaw"].forEach((id) => {
+        const pad = el(id);
+        if (pad) setKnob(pad, 0, 0);
+      });
+    }
     const rates = cur.topics || {};
     const lines = [
-      cur.active ? "REC " + (cur.label || "") + "  " + (cur.profile || "") : "idle",
-      cur.path || "",
-      cur.started ? "started " + cur.started : "",
-      "size " + fmtBytes(cur.bytes),
+      recordMode ? (recordBagOn ? "REC " : "mode ") + (cur.label || "") + "  " + (cur.profile || "") : "idle",
+      recordBagOn ? (cur.path || "") : (recordMode ? "rosbag arrêté" : ""),
+      cur.started && recordBagOn ? "started " + cur.started : "",
+      recordBagOn ? "size " + fmtBytes(cur.bytes) : "",
     ];
     Object.keys(rates).forEach((topic) => {
       const row = rates[topic] || {};
@@ -501,9 +639,27 @@ async function refreshRecord() {
     });
     el("rec-state").textContent = lines.filter(Boolean).join("\n");
     const bags = j.bags || [];
-    el("rec-bags").textContent = bags.length
-      ? bags.map((b) => fmtBytes(b.bytes).padStart(8, " ") + "  " + b.name).join("\n")
-      : "no bags in ~/tank_bags";
+    const body = el("rec-bags").querySelector("tbody");
+    const curPath = cur.path || "";
+    if (!bags.length) {
+      body.innerHTML = '<tr><td class="empty" colspan="3">aucun rosbag dans ~/tank_bags</td></tr>';
+    } else {
+      body.replaceChildren(...bags.map((b) => {
+        const row = document.createElement("tr");
+        if (recordBagOn && b.path === curPath) row.className = "live";
+        const size = document.createElement("td");
+        size.className = "num";
+        size.textContent = fmtBytes(b.bytes);
+        const dur = document.createElement("td");
+        dur.className = "num";
+        dur.textContent = fmtDuration(b.duration_s);
+        const name = document.createElement("td");
+        name.className = "name";
+        name.textContent = b.name;
+        row.append(size, dur, name);
+        return row;
+      }));
+    }
   } catch (e) {
     /* ignore */
   }
@@ -524,7 +680,16 @@ async function recordStart() {
   refreshRecord();
 }
 
+async function recordBag() {
+  const path = recordBagOn ? "/api/record/bag/stop" : "/api/record/bag/start";
+  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+  const j = await r.json();
+  el("rec-state").textContent = (j.ok ? "bag " : "failed ") + (j.message || "");
+  setTimeout(refreshRecord, 400);
+}
+
 async function recordStop() {
+  baseCmd.x = baseCmd.y = baseCmd.yaw = 0;
   const r = await fetch("/api/record/stop", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
   const j = await r.json();
   el("rec-state").textContent = (j.ok ? "stopped " : "failed ") + (j.message || "");
