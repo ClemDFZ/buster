@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>tank_slam</name>
+  <version>0.1.0</version>
+  <description>Shared RTAB-Map + odom_mux pipeline for real, replay and Isaac.</description>
+  <maintainer email="user@todo.todo">user</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_python</buildtool_depend>
+
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>rtabmap_odom</exec_depend>
+  <exec_depend>rtabmap_slam</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>tank_base</exec_depend>
+  <exec_depend>tank_description</exec_depend>
+  <exec_depend>tank_viz</exec_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

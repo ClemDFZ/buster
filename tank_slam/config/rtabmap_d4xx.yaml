@@ -1,0 +1,36 @@
+# RealSense D415 at 640x480@15, and the same topic names from a bag or Isaac.
+# rgbd_odometry publishes /odom_vo only. odom_mux is the sole /odom + TF publisher.
+rgbd_odometry:
+  ros__parameters:
+    frame_id: base_footprint
+    odom_frame_id: odom
+    publish_tf: false
+    approx_sync: true
+    approx_sync_max_interval: 0.15
+    subscribe_depth: true
+    subscribe_rgb: true
+    wait_for_transform: 0.3
+    queue_size: 30
+    qos: 1
+    Odom/Strategy: "0"
+    Odom/GuessMotion: "true"
+    Reg/Force3DoF: "true"
+
+rtabmap:
+  ros__parameters:
+    frame_id: base_footprint
+    odom_frame_id: odom
+    map_frame_id: map
+    subscribe_depth: true
+    subscribe_rgb: true
+    approx_sync: true
+    approx_sync_max_interval: 0.15
+    wait_for_transform: 0.3
+    queue_size: 30
+    qos: 1
+    Reg/Force3DoF: "true"
+    Grid/FromDepth: "true"
+    Grid/3D: "false"
+    Grid/RangeMax: "5.0"
+    Rtabmap/DetectionRate: "2.0"
+    RGBD/OptimizeFromGraphEnd: "false"

@@ -1,0 +1,46 @@
+{
+  "configById": {
+    "Image!csi": {
+      "imageTopic": "/csi_cam/image_raw/compressed",
+      "topic": "/csi_cam/image_raw/compressed"
+    },
+    "Image!color": {
+      "imageTopic": "/camera/camera/color/image_raw/compressed",
+      "topic": "/camera/camera/color/image_raw/compressed"
+    },
+    "Plot!imu": {
+      "paths": [
+        {"value": "/imu/data_raw.angular_velocity.z", "enabled": true, "timestampMethod": "receiveTime"},
+        {"value": "/odom_wheel.twist.twist.linear.x", "enabled": true, "timestampMethod": "receiveTime"},
+        {"value": "/odom_wheel.twist.twist.linear.y", "enabled": true, "timestampMethod": "receiveTime"}
+      ]
+    },
+    "Plot!wheels": {
+      "paths": [
+        {"value": "/mega/wheel_omega.data[0]", "enabled": true, "timestampMethod": "receiveTime"},
+        {"value": "/mega/wheel_omega.data[1]", "enabled": true, "timestampMethod": "receiveTime"},
+        {"value": "/mega/wheel_omega.data[2]", "enabled": true, "timestampMethod": "receiveTime"},
+        {"value": "/mega/wheel_omega.data[3]", "enabled": true, "timestampMethod": "receiveTime"}
+      ]
+    }
+  },
+  "layout": {
+    "direction": "row",
+    "splitPercentage": 62,
+    "first": {
+      "direction": "column",
+      "splitPercentage": 50,
+      "first": "Image!csi",
+      "second": "Image!color"
+    },
+    "second": {
+      "direction": "column",
+      "splitPercentage": 50,
+      "first": "Plot!imu",
+      "second": "Plot!wheels"
+    }
+  },
+  "globalVariables": {},
+  "userNodes": {},
+  "playbackConfig": {"speed": 1}
+}

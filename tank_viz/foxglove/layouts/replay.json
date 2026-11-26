@@ -1,0 +1,71 @@
+{
+  "configById": {
+    "Image!csi": {
+      "imageTopic": "/csi_cam/image_raw",
+      "topic": "/csi_cam/image_raw"
+    },
+    "Image!color": {
+      "imageTopic": "/camera/camera/color/image_raw",
+      "topic": "/camera/camera/color/image_raw"
+    },
+    "Image!depth": {
+      "imageTopic": "/camera/camera/depth/image_rect_raw",
+      "topic": "/camera/camera/depth/image_rect_raw"
+    },
+    "3D!scene": {
+      "followTf": "base_footprint",
+      "topics": {
+        "/camera/camera/depth/color/points": {"visible": true},
+        "/rtabmap/cloud_map": {"visible": true},
+        "/map": {"visible": true},
+        "/path/wheel": {"visible": true}
+      },
+      "layers": {
+        "grid": {"visible": true},
+        "urdf": {"visible": true}
+      },
+      "cameraState": {
+        "perspective": true,
+        "distance": 6,
+        "phi": 55,
+        "thetaOffset": 40,
+        "targetOffset": [0, 0, 0],
+        "fovy": 50,
+        "near": 0.05,
+        "far": 80
+      }
+    },
+    "Plot!state": {
+      "paths": [
+        {"value": "/imu/data_raw.angular_velocity.z", "enabled": true, "timestampMethod": "receiveTime"},
+        {"value": "/odom.twist.twist.linear.x", "enabled": true, "timestampMethod": "receiveTime"},
+        {"value": "/odom_wheel.twist.twist.linear.x", "enabled": true, "timestampMethod": "receiveTime"},
+        {"value": "/odom_vo.twist.twist.linear.x", "enabled": true, "timestampMethod": "receiveTime"}
+      ]
+    }
+  },
+  "layout": {
+    "direction": "row",
+    "splitPercentage": 58,
+    "first": "3D!scene",
+    "second": {
+      "direction": "column",
+      "splitPercentage": 34,
+      "first": "Image!csi",
+      "second": {
+        "direction": "column",
+        "splitPercentage": 50,
+        "first": {
+          "direction": "row",
+          "splitPercentage": 50,
+          "first": "Image!color",
+          "second": "Image!depth"
+        },
+        "second": "Plot!state"
+      }
+    }
+  },
+  "globalVariables": {},
+  "userNodes": {},
+  "playbackConfig": {"speed": 1}
+}

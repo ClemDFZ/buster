@@ -1,0 +1,64 @@
+{
+  "configById": {
+    "Image!csi": {
+      "imageTopic": "/csi_cam/image_raw",
+      "topic": "/csi_cam/image_raw"
+    },
+    "Image!color": {
+      "imageTopic": "/camera/camera/color/image_raw",
+      "topic": "/camera/camera/color/image_raw"
+    },
+    "3D!scene": {
+      "followTf": "base_footprint",
+      "topics": {
+        "/camera/camera/depth/color/points": {"visible": true},
+        "/rtabmap/cloud_map": {"visible": true},
+        "/map": {"visible": true},
+        "/path/wheel": {"visible": true},
+        "/path/gt": {"visible": true},
+        "/odom_gt": {"visible": true}
+      },
+      "layers": {
+        "grid": {"visible": true},
+        "urdf": {"visible": true}
+      },
+      "cameraState": {
+        "perspective": true,
+        "distance": 6,
+        "phi": 55,
+        "thetaOffset": 40,
+        "targetOffset": [0, 0, 0],
+        "fovy": 50,
+        "near": 0.05,
+        "far": 80
+      }
+    },
+    "Plot!error": {
+      "paths": [
+        {"value": "/slam_gt_error.data[0]", "enabled": true, "timestampMethod": "receiveTime"},
+        {"value": "/slam_gt_error.data[1]", "enabled": true, "timestampMethod": "receiveTime"},
+        {"value": "/slam_gt_error.data[2]", "enabled": true, "timestampMethod": "receiveTime"},
+        {"value": "/slam_gt_error.data[3]", "enabled": true, "timestampMethod": "receiveTime"}
+      ]
+    }
+  },
+  "layout": {
+    "direction": "row",
+    "splitPercentage": 68,
+    "first": "3D!scene",
+    "second": {
+      "direction": "column",
+      "splitPercentage": 40,
+      "first": "Image!color",
+      "second": {
+        "direction": "column",
+        "splitPercentage": 50,
+        "first": "Image!csi",
+        "second": "Plot!error"
+      }
+    }
+  },
+  "globalVariables": {},
+  "userNodes": {},
+  "playbackConfig": {"speed": 1}
+}

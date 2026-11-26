@@ -1,0 +1,11 @@
+# PC replay / Isaac. Raw images are allowed; the Orin bridge keeps foxglove.yaml.
+foxglove_bridge:
+  ros__parameters:
+    port: 8765
+    address: "0.0.0.0"
+    max_qos_depth: 1
+    send_buffer_limit: 10000000
+    num_threads: 4
+    use_sim_time: true
+    topic_whitelist:
+      - ".*"
