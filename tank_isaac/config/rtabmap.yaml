@@ -1,0 +1,33 @@
+# Not loaded. Live SLAM config is tank_slam/config/rtabmap_d4xx.yaml.
+# publish_tf stays false so a manual include cannot fight odom_mux.
+rgbd_odometry:
+  ros__parameters:
+    use_sim_time: true
+    frame_id: base_footprint
+    odom_frame_id: odom
+    publish_tf: false
+    approx_sync: true
+    approx_sync_max_interval: 0.1
+    subscribe_depth: true
+    subscribe_rgb: true
+    wait_for_transform: 0.2
+    queue_size: 10
+    Odom/Strategy: "0"
+    Odom/GuessMotion: "true"
+    Reg/Force3DoF: "true"
+
+rtabmap:
+  ros__parameters:
+    use_sim_time: true
+    frame_id: base_footprint
+    odom_frame_id: odom
+    map_frame_id: map
+    subscribe_depth: true
+    subscribe_rgb: true
+    approx_sync: true
+    wait_for_transform: 0.2
+    Reg/Force3DoF: "true"
+    Grid/FromDepth: "true"
+    Grid/3D: "false"
+    Grid/RangeMax: "5.0"
+    Rtabmap/DetectionRate: "2.0"

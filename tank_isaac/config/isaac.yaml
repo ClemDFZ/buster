@@ -1,0 +1,21 @@
+/**:
+  ros__parameters:
+    use_sim_time: true
+    cmd_timeout_s: 0.25
+    max_vx: 0.6
+    max_vy: 0.6
+    max_wz: 1.5
+    # Match the real D415 profile so bags and sim share intrinsics scale.
+    rgb_width: 640
+    rgb_height: 480
+    csi_width: 1280
+    csi_height: 720
+    camera_hz: 15.0
+    physics_hz: 120.0
+    # Mega emulation on top of ground truth.
+    wheel_slip: 0.02
+    wheel_noise_std: 0.005
+    gyro_bias: 0.0
+    gyro_noise_std: 0.002
+    accel_noise_std: 0.05
+    seed: 1

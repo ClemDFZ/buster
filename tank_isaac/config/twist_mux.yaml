@@ -1,0 +1,17 @@
+topics:
+  navigation:
+    topic: /cmd_vel_nav
+    timeout: 0.5
+    priority: 10
+    short_desc: Nav2
+  teleop:
+    topic: /cmd_vel_teleop
+    timeout: 0.25
+    priority: 100
+    short_desc: manual
+locks:
+  emergency_stop:
+    topic: /emergency_stop
+    timeout: 0.0
+    priority: 255
+    lock_topic: true

@@ -1,0 +1,69 @@
+amcl:
+  ros__parameters: {use_sim_time: true}
+bt_navigator:
+  ros__parameters: {use_sim_time: true}
+controller_server:
+  ros__parameters:
+    use_sim_time: true
+    controller_frequency: 20.0
+    controller_plugins: [FollowPath]
+    FollowPath:
+      plugin: dwb_core::DWBLocalPlanner
+      min_vel_x: -0.3
+      max_vel_x: 0.3
+      min_vel_y: -0.3
+      max_vel_y: 0.3
+      max_vel_theta: 0.6
+      min_speed_xy: 0.0
+      max_speed_xy: 0.3
+      min_speed_theta: 0.0
+      vx_samples: 10
+      vy_samples: 10
+      vtheta_samples: 10
+      sim_time: 1.5
+      xy_goal_tolerance: 0.20
+      trans_stopped_velocity: 0.02
+      theta_stopped_velocity: 0.02
+planner_server:
+  ros__parameters:
+    use_sim_time: true
+    planner_plugins: [GridBased]
+    GridBased:
+      plugin: nav2_navfn_planner/NavfnPlanner
+      tolerance: 0.5
+      use_astar: false
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: true
+      global_frame: odom
+      robot_base_frame: base_footprint
+      rolling_window: true
+      width: 6.0
+      height: 6.0
+      resolution: 0.05
+      footprint: "[[0.20, 0.16], [0.20, -0.16], [-0.20, -0.16], [-0.20, 0.16]]"
+      plugins: [obstacle_layer, inflation_layer]
+      obstacle_layer:
+        plugin: nav2_costmap_2d::ObstacleLayer
+        observation_sources: depth
+        depth: {topic: /camera/camera/depth/color/points, data_type: PointCloud2, marking: true, clearing: true}
+      inflation_layer: {plugin: nav2_costmap_2d::InflationLayer, inflation_radius: 0.25}
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      use_sim_time: true
+      global_frame: map
+      robot_base_frame: base_footprint
+      resolution: 0.05
+      track_unknown_space: true
+      plugins: [static_layer, obstacle_layer, inflation_layer]
+      static_layer: {plugin: nav2_costmap_2d::StaticLayer}
+      obstacle_layer: {plugin: nav2_costmap_2d::ObstacleLayer, observation_sources: depth}
+      inflation_layer: {plugin: nav2_costmap_2d::InflationLayer, inflation_radius: 0.25}
+behavior_server:
+  ros__parameters: {use_sim_time: true}
+waypoint_follower:
+  ros__parameters: {use_sim_time: true}
+velocity_smoother:
+  ros__parameters: {use_sim_time: true}

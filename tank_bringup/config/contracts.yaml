@@ -17,9 +17,10 @@ pantilt_stop: /pantilt/stop
 # Comparison / debug (do not subscribe from nav):
 odom_wheel: /odom_wheel        # real: Mega; sim: rewrite of /odom_gt
 odom_vo: /odom_vo              # real: rgbd_odometry; sim: unused unless remapped
-odom_gt: /odom_gt              # sim-only GZ ground truth, no TF
-odom_gt_error: /odom_gt_error  # [dx, dy, dyaw, dist]
-path_gt: /path/gt
+odom_gt: /odom_gt              # sim ground truth, no TF (Isaac: /tank/odom_gt republished)
+odom_gt_error: /odom_gt_error  # [dx, dy, dyaw, dist] when odom_mux gt_topic is set
+path_gt: /path/gt              # Isaac bridge publishes the ground-truth path
+slam_gt_error: /slam_gt_error  # Isaac: [dx, dy, dyaw, dist], GT minus map->base_footprint
 
 # TF
 odom_frame: odom

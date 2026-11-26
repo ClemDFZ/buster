@@ -1,0 +1,13 @@
+# Generated Isaac/benchmark data. Keep source manifests and small fixtures tracked.
+*.usd
+*.usda
+*.usdc
+*.db
+*.db3
+*.bag
+maps/
+results/
+weights/
+models/
+cache/
+generated/

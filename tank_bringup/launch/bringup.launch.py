@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unified bringup: mode:=real (Humble/Orin) | sim (Jazzy/PC).
+"""Unified bringup: mode:=real (Humble/Orin) | sim (Gazebo or Isaac).
 
 Does not exec_depend on tank_base / tank_sim_gazebo so each machine only
 builds the stack it can. Missing packages fail at launch with a clear log.
@@ -61,13 +61,6 @@ def _setup(context, *args, **kwargs):
         actions.append(SetEnvironmentVariable("ROS_DOMAIN_ID", domain))
         env_domain = domain
 
-    if mode == "sim" and distro and distro != "jazzy":
-        actions.append(
-            LogInfo(
-                msg=f"[tank_bringup] WARNING: mode:=sim but ROS_DISTRO={distro} "
-                "(expected jazzy on PC)"
-            )
-        )
     if mode == "real" and distro and distro != "humble":
         actions.append(
             LogInfo(
@@ -82,24 +75,80 @@ def _setup(context, *args, **kwargs):
         )
     )
 
+    if mode == "replay":
+        if distro == "jazzy":
+            actions.append(
+                LogInfo(
+                    msg="[tank_bringup] WARNING: mode:=replay on Jazzy. Bags are recorded "
+                    "on Humble; keep the same distro to replay them."
+                )
+            )
+        actions.extend(
+            _include(
+                "tank_replay",
+                "launch/replay.launch.py",
+                [
+                    ("bag", LaunchConfiguration("bag").perform(context)),
+                    ("rate", LaunchConfiguration("rate").perform(context)),
+                    ("start_offset", LaunchConfiguration("start_offset").perform(context)),
+                    ("slam", LaunchConfiguration("slam").perform(context)),
+                    ("odom_source", LaunchConfiguration("odom").perform(context)),
+                    ("foxglove", "true"),
+                ],
+            )
+        )
+        actions.append(
+            LogInfo(msg="[tank_bringup] replay uses Foxglove; viz:= is not started (it would publish a second odom TF)")
+        )
+        return actions
+
     if mode == "sim":
+        backend = LaunchConfiguration("sim_backend").perform(context).strip().lower()
+        if backend == "gazebo" and distro and distro != "jazzy":
+            actions.append(
+                LogInfo(
+                    msg=f"[tank_bringup] WARNING: sim_backend:=gazebo but ROS_DISTRO={distro} "
+                    "(expected jazzy on PC)"
+                )
+            )
+        if backend == "isaac" and distro and distro != "humble":
+            actions.append(
+                LogInfo(
+                    msg=f"[tank_bringup] WARNING: sim_backend:=isaac but ROS_DISTRO={distro} "
+                    "(expected humble)"
+                )
+            )
         gui = LaunchConfiguration("gui").perform(context)
         rtabmap = LaunchConfiguration("rtabmap").perform(context)
         world = LaunchConfiguration("world").perform(context)
         drive = LaunchConfiguration("drive").perform(context)
-        actions.extend(
-            _include(
-                "tank_sim_gazebo",
-                "launch/sim.launch.py",
-                [
-                    ("gui", gui),
-                    ("rviz", "false"),
-                    ("rtabmap", rtabmap),
-                    ("world", world),
-                    ("drive", drive),
-                ],
+        if backend == "gazebo":
+            actions.extend(
+                _include(
+                    "tank_sim_gazebo",
+                    "launch/sim.launch.py",
+                    [
+                        ("gui", gui),
+                        ("rviz", "false"),
+                        ("rtabmap", rtabmap),
+                        ("world", world),
+                        ("drive", drive),
+                    ],
+                )
             )
-        )
+        elif backend == "isaac":
+            actions.extend(
+                _include(
+                    "tank_isaac",
+                    "launch/sim.launch.py",
+                    [
+                        ("profile", "mapping" if rtabmap == "true" else "ground_truth"),
+                        ("view", "local" if gui == "true" else "webrtc"),
+                    ],
+                )
+            )
+        else:
+            actions.append(LogInfo(msg=f"[tank_bringup] unknown sim_backend '{backend}' (use gazebo|isaac)"))
         if viz:
             actions.extend(
                 _include(
@@ -116,7 +165,7 @@ def _setup(context, *args, **kwargs):
         return actions
 
     if mode != "real":
-        actions.append(LogInfo(msg=f"[tank_bringup] unknown mode '{mode}' (use real|sim)"))
+        actions.append(LogInfo(msg=f"[tank_bringup] unknown mode '{mode}' (use real|sim|replay)"))
         return actions
 
     actions.extend(
@@ -130,6 +179,7 @@ def _setup(context, *args, **kwargs):
                 ("odom", LaunchConfiguration("odom").perform(context)),
                 ("serial_port", LaunchConfiguration("serial_port").perform(context)),
                 ("publish_tf", LaunchConfiguration("publish_tf").perform(context)),
+                ("drive_enable", LaunchConfiguration("drive_enable").perform(context)),
             ],
         )
     )
@@ -166,7 +216,7 @@ def generate_launch_description() -> LaunchDescription:
             DeclareLaunchArgument(
                 "mode",
                 default_value="real",
-                description="real (Humble/Orin) | sim (Jazzy/PC Gazebo)",
+                description="real (Humble/Orin) | sim (Gazebo or Isaac) | replay (Humble bag)",
             ),
             DeclareLaunchArgument("viz", default_value="true"),
             DeclareLaunchArgument("rviz", default_value="true"),
@@ -184,6 +234,11 @@ def generate_launch_description() -> LaunchDescription:
             DeclareLaunchArgument("odom", default_value="auto"),
             DeclareLaunchArgument("serial_port", default_value="auto"),
             DeclareLaunchArgument("publish_tf", default_value="true"),
+            DeclareLaunchArgument(
+                "drive_enable",
+                default_value="true",
+                description="false: Mega bridge is read-only so the radio keeps the wheels",
+            ),
             DeclareLaunchArgument("bridge", default_value="auto"),
             DeclareLaunchArgument("csi", default_value="auto"),
             DeclareLaunchArgument("pantilt_port", default_value="auto"),
@@ -193,6 +248,16 @@ def generate_launch_description() -> LaunchDescription:
             DeclareLaunchArgument("rtabmap", default_value="true"),
             DeclareLaunchArgument("world", default_value="small_house.sdf"),
             DeclareLaunchArgument("drive", default_value="velocity"),
+            DeclareLaunchArgument(
+                "sim_backend",
+                default_value="gazebo",
+                description="sim backend: gazebo (default) | isaac",
+            ),
+            # replay
+            DeclareLaunchArgument("bag", default_value=""),
+            DeclareLaunchArgument("rate", default_value="1.0"),
+            DeclareLaunchArgument("start_offset", default_value="0.0"),
+            DeclareLaunchArgument("slam", default_value="true"),
             OpaqueFunction(function=_setup),
         ]
     )
