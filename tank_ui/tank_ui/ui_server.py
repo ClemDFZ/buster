@@ -454,6 +454,55 @@ class UiServer(Node):
             by_cat.setdefault(s["category"], []).append(s)
         return {"stacks": statuses, "by_category": by_cat, "nodes": sorted(self._live_nodes)}
 
+    def _bags_root(self) -> Path:
+        return Path.home() / "tank_bags"
+
+    def _record_state(self) -> dict:
+        root = self._bags_root()
+        current: dict = {}
+        status_path = root / "current.json"
+        if status_path.is_file():
+            try:
+                current = json.loads(status_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                current = {}
+        bags = []
+        if root.is_dir():
+            entries = sorted(
+                (entry for entry in root.iterdir() if entry.is_dir()),
+                key=lambda entry: entry.name,
+                reverse=True,
+            )
+            for entry in entries:
+                has_bag = (entry / "metadata.yaml").is_file() or any(entry.glob("*.mcap"))
+                if not has_bag:
+                    continue
+                size = 0
+                for path in entry.rglob("*"):
+                    if path.is_file():
+                        try:
+                            size += path.stat().st_size
+                        except OSError:
+                            continue
+                bags.append({"name": entry.name, "path": str(entry), "bytes": size})
+                if len(bags) >= 40:
+                    break
+        return {"current": current, "bags": bags}
+
+    def _record_start(self, body: dict) -> dict:
+        if "record" not in self._lm.list_defs():
+            return {"ok": False, "message": "record stack is not configured"}
+        label = str(body.get("label") or "manual").strip() or "manual"
+        profile = str(body.get("profile") or "default").strip() or "default"
+        note = " ".join(str(body.get("note") or "").split())
+        result = self._lm.start(
+            "record",
+            extra_args=[f"label:={label}", f"profile:={profile}", f"note:={note}"],
+        )
+        result["label"] = label
+        result["profile"] = profile
+        return result
+
     # ---------- tracking ----------
     def _on_vlm_status(self, msg: String) -> None:
         try:
@@ -747,6 +796,9 @@ class UiServer(Node):
                 if path.startswith("/api/track/state"):
                     self._json(200, node._track_state())
                     return
+                if path.startswith("/api/record"):
+                    self._json(200, node._record_state())
+                    return
 
                 if path.startswith("/ui/stream"):
                     topic = (qs.get("topic") or ["/csi_cam/image_raw"])[0]
@@ -779,6 +831,13 @@ class UiServer(Node):
                     return
                 if path.startswith("/api/odom/zero"):
                     self._json(200, node._call_trigger(node._odom_zero_cli))
+                    return
+
+                if path.startswith("/api/record/start"):
+                    self._json(200, node._record_start(d))
+                    return
+                if path.startswith("/api/record/stop"):
+                    self._json(200, node._lm.stop("record"))
                     return
 
                 if path.startswith("/api/stack/start"):

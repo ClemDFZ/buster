@@ -3,7 +3,7 @@
 <package format="3">
   <name>tank_ui</name>
   <version>0.1.0</version>
-  <description>Unified web control panel for tank stacks (ROS / pantilt / tracking).</description>
+  <description>Unified web control panel for tank stacks (ROS / pantilt / tracking / record).</description>
   <maintainer email="user@todo.todo">user</maintainer>
   <license>Apache-2.0</license>
 
@@ -24,6 +24,7 @@
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>tank_track_interfaces</exec_depend>
   <exec_depend>tank_vlm_interfaces</exec_depend>
+  <exec_depend>tank_record</exec_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

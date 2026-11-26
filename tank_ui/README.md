@@ -13,15 +13,17 @@ ros2 launch tank_ui ui.launch.py
 
 | Tab | Role |
 |-----|------|
-| **ROS** | Start/Stop stacks (`pantilt`, `base`, `viz`, `foxglove`, `vlm`, `track`) + node status (red/orange/green) + log tail |
+| **ROS** | Start/Stop stacks (`pantilt`, `base`, `record`, `viz`, `foxglove`, `vlm`, `track`) + node status (red/orange/green) + log tail |
 | **Pantilt** | Vel / angles / IDLE·HOMING·RUNNING / Go(0,0) / Stop |
 | **Tracking** | MJPEG stream + TrackTarget goal + motion_enable toggle |
 | **Odom** | RealSense color + `/odom` (Mega si présent) |
+| **Record** | One click: Mega read-only, RealSense, turret, CSI, MCAP in `~/tank_bags`. Stops Base and Pantilt first |
 
 ## Stacks
 
 Defined in `config/stacks.yaml`. Start = `Popen(ros2 launch …, start_new_session=True)`.  
-Stop = `SIGINT` to process group. Logs → `/tmp/tank_ui/<stack>.log`.  
+Stop = `SIGINT` to process group, then leftover nodes whose `__node:=` matches the stack. Logs → `/tmp/tank_ui/<stack>.log`.  
+`conflicts` stops the other stack before start. Record conflicts with Base and Pantilt (one Mega, one RealSense).  
 Foxglove : `tank_viz/foxglove.launch.py` → `ws://<orin-ip>:8765`.  
 3D : frame `odom`, Robot (URDF), topic `/odom` (Pose/Path). Image : `/csi_cam/image_raw/compressed`.  
 Mouvement = stack **Base** (`mega_bridge` → `/odom` + TF) + **Viz** `static_base:=false`. RealSense n’est pas dans Viz (optionnel dans Base, pas besoin pour l’odom roues).

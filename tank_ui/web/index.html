@@ -16,6 +16,7 @@
           <button class="tab" data-tab="pantilt">Pantilt</button>
           <button class="tab" data-tab="track">Tracking</button>
           <button class="tab" data-tab="odom">Odom</button>
+          <button class="tab" data-tab="record">Record</button>
           <button class="tab" data-tab="base" disabled title="hors scope">Base</button>
         </nav>
       </div>
@@ -145,6 +146,31 @@
           <button class="danger" onclick="odomZero()">zero</button>
         </div>
         <pre id="odom-state">waiting /odom…</pre>
+      </div>
+    </div>
+  </section>
+  <section id="tab-record" class="panel">
+    <div class="row">
+      <div class="card">
+        <h2>Record</h2>
+        <p class="hint">One click starts the Mega read-only (radio keeps the wheels), RealSense, turret, CSI and the bag. Base and Pantilt are stopped first if they are already running.</p>
+        <label>label <input id="rec-label" type="text" value="manual" placeholder="loop-a"/></label>
+        <label>profile
+          <select id="rec-profile">
+            <option value="default">default (compressed)</option>
+            <option value="raw">raw</option>
+          </select>
+        </label>
+        <label>note <input id="rec-note" type="text" placeholder="corridor loop"/></label>
+        <div class="btns">
+          <button class="ok" onclick="recordStart()">Start</button>
+          <button class="danger" onclick="recordStop()">Stop</button>
+        </div>
+        <pre id="rec-state">—</pre>
+      </div>
+      <div class="card">
+        <h2>Bags</h2>
+        <pre id="rec-bags" class="log">—</pre>
       </div>
     </div>
   </section>

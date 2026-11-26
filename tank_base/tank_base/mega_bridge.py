@@ -61,6 +61,9 @@ class MegaBridge(Node):
         self.declare_parameter("gyro_scale", 0.001064225153655079)
         self.declare_parameter("accel_scale", 0.0005987625122070312)
         self.declare_parameter("reconnect_period_s", 2.0)
+        # False: telemetry only. Do not send VEL or STOP, so a radio on the Mega
+        # keeps the wheels while a bag is recorded.
+        self.declare_parameter("drive_enable", True)
 
         self._port_pref = str(self.get_parameter("serial_port").value)
         self._baud = int(self.get_parameter("baud").value)
@@ -77,6 +80,11 @@ class MegaBridge(Node):
         self._gyro_scale = float(self.get_parameter("gyro_scale").value)
         self._accel_scale = float(self.get_parameter("accel_scale").value)
         self._reconnect_period = float(self.get_parameter("reconnect_period_s").value)
+        drive_raw = self.get_parameter("drive_enable").value
+        if isinstance(drive_raw, str):
+            self._drive_enable = drive_raw.strip().lower() in ("1", "true", "yes", "on")
+        else:
+            self._drive_enable = bool(drive_raw)
 
         self._cmd = Twist()
         self._cmd_lock = threading.Lock()
@@ -102,6 +110,12 @@ class MegaBridge(Node):
         self._tf_br = TransformBroadcaster(self) if self._publish_tf else None
 
         self.create_subscription(Twist, "/cmd_vel", self._on_cmd_vel, 10)
+
+        if not self._drive_enable:
+            self.get_logger().warn(
+                "[mega] drive_enable=false: read-only, no VEL and no STOP "
+                "(radio keeps the wheels if the firmware allows a silent port)"
+            )
 
         if not self._try_connect(log_miss=True):
             self.get_logger().warn(
@@ -156,7 +170,8 @@ class MegaBridge(Node):
             self._connected = True
         self.get_logger().info(
             f"[mega] OK connected {port}@{self._baud} BIN:{self._bin_ms}ms "
-            f"vmax={self._vmax} wmax={self._wmax}"
+            f"vmax={self._vmax} wmax={self._wmax} "
+            f"drive={'on' if self._drive_enable else 'read-only'}"
         )
         return True
 
@@ -203,6 +218,8 @@ class MegaBridge(Node):
             self._last_cmd_t = time.monotonic()
 
     def _cmd_tick(self) -> None:
+        if not self._drive_enable:
+            return
         with self._ser_lock:
             if self._ser is None:
                 return
@@ -345,11 +362,12 @@ class MegaBridge(Node):
 
     def destroy_node(self) -> bool:
         self._stop.set()
-        try:
-            self._write_line("STOP")
-            self._write_line("BIN:0")
-        except Exception:
-            pass
+        if self._drive_enable:
+            try:
+                self._write_line("STOP")
+                self._write_line("BIN:0")
+            except Exception:
+                pass
         with self._ser_lock:
             if self._ser is not None:
                 try:

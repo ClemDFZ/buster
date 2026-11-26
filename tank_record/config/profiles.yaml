@@ -1,0 +1,43 @@
+# Topics stored in the MCAP. /odom, odom TF and the point cloud are rebuilt on replay.
+profiles:
+  default:
+    note: "JPEG q80 (image_transport default) and PNG depth, CSI throttled to 15 Hz"
+    record:
+      - /csi_cam/image_raw/compressed
+      - /camera/camera/color/image_raw/compressed
+      - /camera/camera/depth/image_rect_raw/compressedDepth
+      - /camera/camera/color/camera_info
+      - /camera/camera/aligned_depth_to_color/camera_info
+      - /csi_cam/camera_info
+      - /imu/data_raw
+      - /odom_wheel
+      - /wheel/odom
+      - /mega/wheel_omega
+      - /pantilt/joint_states
+      - /tf_static
+    compress:
+      - topic: /csi_cam/image_raw
+        transport: compressed
+        max_hz: 15.0
+      - topic: /camera/camera/color/image_raw
+        transport: compressed
+        max_hz: 15.0
+      - topic: /camera/camera/depth/image_rect_raw
+        transport: compressedDepth
+        max_hz: 15.0
+  raw:
+    note: "Uncompressed images, short sequences only"
+    record:
+      - /csi_cam/image_raw
+      - /camera/camera/color/image_raw
+      - /camera/camera/depth/image_rect_raw
+      - /camera/camera/color/camera_info
+      - /camera/camera/aligned_depth_to_color/camera_info
+      - /csi_cam/camera_info
+      - /imu/data_raw
+      - /odom_wheel
+      - /wheel/odom
+      - /mega/wheel_omega
+      - /pantilt/joint_states
+      - /tf_static
+    compress: []

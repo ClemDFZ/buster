@@ -40,6 +40,7 @@ def _setup(context, *args, **kwargs):
     vo_flag = LaunchConfiguration("vo").perform(context)
     odom_mode = LaunchConfiguration("odom").perform(context).strip().lower()
     publish_tf = LaunchConfiguration("publish_tf").perform(context)
+    drive_enable = _truthy(LaunchConfiguration("drive_enable").perform(context))
 
     mega_r = probe_mega(serial_port)
     rs_r = probe_realsense()
@@ -61,7 +62,7 @@ def _setup(context, *args, **kwargs):
         f"  realsense: {'START' if start_rs else 'SKIP'} "
         f"(flag={realsense_flag}, present={rs_r.present})",
         f"  vo:        {'START' if start_vo else 'SKIP'} (flag={vo_flag})",
-        f"  odom_mux:  mode={odom_mode} tf={publish_tf}",
+        f"  odom_mux:  mode={odom_mode} tf={publish_tf} drive_enable={drive_enable}",
     ]
     summary = report + "\n[tank_base] start decisions:\n" + "\n".join(decisions)
 
@@ -80,6 +81,7 @@ def _setup(context, *args, **kwargs):
                         "serial_port": resolved_port if serial_port != "auto" else "auto",
                         "publish_tf": False,
                         "odom_topic": "/odom_wheel",
+                        "drive_enable": drive_enable,
                     },
                 ],
             )
@@ -109,6 +111,10 @@ def _setup(context, *args, **kwargs):
                         "depth_module.profile": "640x480x15",
                         "align_depth.enable": True,
                         "pointcloud__neon_.enable": True,
+                        # URDF owns camera_link and the optical frames. The driver
+                        # would otherwise publish a second camera_link with no parent.
+                        "publish_tf": False,
+                        "camera_name": "camera",
                     }
                 ],
                 remappings=[
@@ -192,6 +198,11 @@ def generate_launch_description():
                 "publish_tf",
                 default_value="true",
                 description="odom_mux publishes TF odom → base_footprint",
+            ),
+            DeclareLaunchArgument(
+                "drive_enable",
+                default_value="true",
+                description="false: mega_bridge is read-only (radio keeps the wheels)",
             ),
             OpaqueFunction(function=_setup),
         ]

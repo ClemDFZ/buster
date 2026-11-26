@@ -51,6 +51,7 @@ document.querySelectorAll(".tab").forEach((btn) => {
     el("tab-" + btn.dataset.tab).classList.add("on");
     if (btn.dataset.tab === "track") refreshStream();
     if (btn.dataset.tab === "odom") refreshRsStream();
+    if (btn.dataset.tab === "record") refreshRecord();
   });
 });
 
@@ -75,7 +76,7 @@ async function pollStacks() {
 
 function renderStacks(byCat) {
   const grid = el("stack-grid");
-  const order = ["pantilt", "base", "viz", "foxglove", "vlm", "track"];
+  const order = ["pantilt", "base", "record", "viz", "foxglove", "vlm", "track"];
   const cats = [...order, ...Object.keys(byCat).filter((c) => !order.includes(c))];
   let html = "";
   for (const cat of cats) {
@@ -470,3 +471,67 @@ setInterval(async () => {
     /* ignore */
   }
 }, 300);
+
+function fmtBytes(n) {
+  if (n == null || Number.isNaN(Number(n))) return "—";
+  const units = ["B", "KB", "MB", "GB"];
+  let value = Number(n);
+  let index = 0;
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024;
+    index += 1;
+  }
+  return value.toFixed(index ? 1 : 0) + " " + units[index];
+}
+
+async function refreshRecord() {
+  try {
+    const j = await (await fetch("/api/record")).json();
+    const cur = j.current || {};
+    const rates = cur.topics || {};
+    const lines = [
+      cur.active ? "REC " + (cur.label || "") + "  " + (cur.profile || "") : "idle",
+      cur.path || "",
+      cur.started ? "started " + cur.started : "",
+      "size " + fmtBytes(cur.bytes),
+    ];
+    Object.keys(rates).forEach((topic) => {
+      const row = rates[topic] || {};
+      lines.push(topic + "  " + (row.hz != null ? Number(row.hz).toFixed(1) : "—") + " Hz");
+    });
+    el("rec-state").textContent = lines.filter(Boolean).join("\n");
+    const bags = j.bags || [];
+    el("rec-bags").textContent = bags.length
+      ? bags.map((b) => fmtBytes(b.bytes).padStart(8, " ") + "  " + b.name).join("\n")
+      : "no bags in ~/tank_bags";
+  } catch (e) {
+    /* ignore */
+  }
+}
+
+async function recordStart() {
+  const r = await fetch("/api/record/start", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({
+      label: el("rec-label").value,
+      profile: el("rec-profile").value,
+      note: el("rec-note").value,
+    }),
+  });
+  const j = await r.json();
+  el("rec-state").textContent = (j.ok ? "started " : "failed ") + (j.message || "");
+  refreshRecord();
+}
+
+async function recordStop() {
+  const r = await fetch("/api/record/stop", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+  const j = await r.json();
+  el("rec-state").textContent = (j.ok ? "stopped " : "failed ") + (j.message || "");
+  setTimeout(refreshRecord, 600);
+}
+
+setInterval(() => {
+  const panel = el("tab-record");
+  if (panel && panel.classList.contains("on")) refreshRecord();
+}, 1000);

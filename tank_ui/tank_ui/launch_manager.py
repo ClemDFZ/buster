@@ -22,6 +22,7 @@ class StackDef:
     cmd: List[str]
     nodes_required: List[str] = field(default_factory=list)
     nodes_optional: List[str] = field(default_factory=list)
+    conflicts: List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -50,6 +51,7 @@ def parse_stacks(raw: Any) -> Dict[str, StackDef]:
             cmd=[str(c) for c in cmd],
             nodes_required=[str(n) for n in (cfg.get("nodes_required") or [])],
             nodes_optional=[str(n) for n in (cfg.get("nodes_optional") or [])],
+            conflicts=[str(n) for n in (cfg.get("conflicts") or [])],
         )
     return out
 
@@ -64,16 +66,29 @@ class LaunchManager:
     def list_defs(self) -> Dict[str, StackDef]:
         return self._stacks
 
-    def start(self, name: str, env: Optional[dict] = None) -> dict:
+    def start(self, name: str, env: Optional[dict] = None, extra_args: Optional[List[str]] = None) -> dict:
+        if name not in self._stacks:
+            return {"ok": False, "message": f"unknown stack '{name}'"}
+        if self.process_alive(name):
+            return {"ok": True, "message": "already running"}
+        sd = self._stacks[name]
+        if not sd.cmd:
+            return {"ok": False, "message": "empty cmd"}
+        stopped: List[str] = []
+        for other in sd.conflicts:
+            if other == name or other not in self._stacks:
+                continue
+            was_alive = self.process_alive(other)
+            self.stop(other)
+            if was_alive:
+                stopped.append(other)
         with self._lock:
-            if name not in self._stacks:
-                return {"ok": False, "message": f"unknown stack '{name}'"}
             rt = self._rt[name]
             if rt.proc is not None and rt.proc.poll() is None:
                 return {"ok": True, "message": "already running"}
-            sd = self._stacks[name]
-            if not sd.cmd:
-                return {"ok": False, "message": "empty cmd"}
+            cmd = list(sd.cmd)
+            if extra_args:
+                cmd.extend(str(item) for item in extra_args)
             log_path = LOG_DIR / f"{name}.log"
             try:
                 log_f = open(log_path, "ab", buffering=0)
@@ -81,7 +96,7 @@ class LaunchManager:
                 return {"ok": False, "message": f"log open failed: {exc}"}
             try:
                 proc = subprocess.Popen(
-                    sd.cmd,
+                    cmd,
                     stdout=log_f,
                     stderr=subprocess.STDOUT,
                     start_new_session=True,
@@ -95,7 +110,15 @@ class LaunchManager:
             rt.log_path = log_path
             rt.started_at = time.monotonic()
             rt.last_error = ""
-            return {"ok": True, "message": f"started pid={proc.pid}", "pid": proc.pid}
+            message = f"started pid={proc.pid}"
+            if stopped:
+                message += " (stopped " + ", ".join(stopped) + ")"
+            return {
+                "ok": True,
+                "message": message,
+                "pid": proc.pid,
+                "stopped": stopped,
+            }
 
     def _node_pids(self, sd: StackDef) -> List[int]:
         """PIDs whose cmdline contains __node:=<required|optional> (orphans after launch dies)."""

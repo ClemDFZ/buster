@@ -12,6 +12,8 @@ mega_bridge:
     imu_frame: "mpu_link"
     odom_topic: "/odom_wheel"
     publish_tf: false
+    # false: record mode, radio drives the base, this node only publishes telemetry
+    drive_enable: true
     # MPU6050 DMP raw → rough SI (gyro LSB ~16.4 for ±2000dps; accel LSB ~16384 for ±2g)
     gyro_scale: 0.001064225153655079
     accel_scale: 0.0005987625122070312
