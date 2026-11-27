@@ -5,6 +5,7 @@ rgbd_odometry:
     frame_id: base_footprint
     odom_frame_id: odom
     publish_tf: false
+    publish_null_when_lost: false
     approx_sync: true
     approx_sync_max_interval: 0.15
     subscribe_depth: true

@@ -31,6 +31,17 @@ def yaw_from_quat(w: float, x: float, y: float, z: float) -> float:
     return math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
 
 
+def pose_usable(msg: Odometry) -> bool:
+    """Reject lost visual odometry. A NaN quaternion is broadcast on /tf and every
+    listener then logs TF_NAN_INPUT / TF_DENORMALIZED_QUATERNION."""
+    p = msg.pose.pose.position
+    q = msg.pose.pose.orientation
+    if not all(math.isfinite(v) for v in (p.x, p.y, p.z, q.x, q.y, q.z, q.w)):
+        return False
+    norm = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w
+    return 0.9 < norm < 1.1
+
+
 class OdomMux(Node):
     def __init__(self) -> None:
         super().__init__("odom_mux")
@@ -264,6 +275,8 @@ class OdomMux(Node):
         self._err_pub.publish(arr)
 
     def _publish_out(self, msg: Odometry, source: str) -> None:
+        if not pose_usable(msg):
+            return
         self._last_out = msg
         self._out_pub.publish(msg)
         s = String()
