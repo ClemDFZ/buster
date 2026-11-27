@@ -9,3 +9,14 @@ foxglove_bridge:
     use_sim_time: true
     topic_whitelist:
       - ".*"
+    # The bridge deb is newer than this Humble's rcl_interfaces. Asking it for
+    # parameter/service clients prints one error per service and hides the rest.
+    capabilities:
+      - clientPublish
+      - connectionGraph
+      - time
+      - assets
+    service_whitelist:
+      - "(?!)"
+    param_whitelist:
+      - "(?!)"

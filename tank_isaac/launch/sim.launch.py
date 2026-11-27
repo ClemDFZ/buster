@@ -129,6 +129,7 @@ def _setup(context, *_args, **_kwargs):
                 "rsp": "true",
                 "joints": "false",
                 "start_odom_mux": "true",
+                "output": "log",
                 "database": LaunchConfiguration("database").perform(context),
                 **slam_args,
             }.items()))

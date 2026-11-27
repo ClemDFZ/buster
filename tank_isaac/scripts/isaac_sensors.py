@@ -43,6 +43,9 @@ limited_tilt = _contract.limited_tilt
 mecanum_wheel_speeds = _contract.mecanum_wheel_speeds
 
 WHEEL_JOINTS = ("FL_joint", "FR_wheel_joint", "RL_joint", "RR_joint")
+# Open floor in the diagnostic scene: x -3..3, y -2.2..2.2, clear of wall_mid
+# (x=0, y -0.85..2.45), table (1.2,-1.0) and chair (-1.2,1.5).
+SPAWN_XY = (-2.0, -1.0)
 PAN_LIMIT = math.pi
 
 BUNDLES = (
@@ -182,31 +185,40 @@ class IsaacRig:
         """Wheels are visual only. Mecanum rollers are not modelled, so wheel-floor
         friction only adds drift and kills yaw. The chassis box carries the contact;
         the real Mega closes the loop on IMU and wheel odometry instead."""
-        from pxr import UsdPhysics
+        from pxr import PhysxSchema, UsdPhysics, UsdShade
 
         root = self.robot_prim or ""
         if not root:
             return
+        stage = self.world.stage
+        # Zero friction on every robot collider. Velocity is imposed on the root
+        # each physics step, so friction only fights the commanded yaw and
+        # produces the drift. "min" combine makes the floor's friction irrelevant.
+        mat_path = "/World/PhysicsMaterials/TankZeroFriction"
+        mat = UsdShade.Material.Define(stage, mat_path)
+        mat_api = UsdPhysics.MaterialAPI.Apply(mat.GetPrim())
+        mat_api.CreateStaticFrictionAttr(0.0)
+        mat_api.CreateDynamicFrictionAttr(0.0)
+        mat_api.CreateRestitutionAttr(0.0)
+        physx_mat = PhysxSchema.PhysxMaterialAPI.Apply(mat.GetPrim())
+        physx_mat.CreateFrictionCombineModeAttr("min")
+        physx_mat.CreateRestitutionCombineModeAttr("min")
         count = 0
-        for prim in self.world.stage.Traverse():
+        for prim in stage.Traverse():
             path = str(prim.GetPath())
             if not (path == root or path.startswith(root.rstrip("/") + "/")):
                 continue
-            # Colliders are usually children named "collision*" under the
-            # *_wheel_link prim, so match on the whole path, not the leaf name.
-            if "wheel" not in path.lower():
-                continue
             if prim.HasAPI(UsdPhysics.CollisionAPI):
-                UsdPhysics.CollisionAPI(prim).GetCollisionEnabledAttr().Set(False)
+                UsdShade.MaterialBindingAPI.Apply(prim).Bind(
+                    mat, UsdShade.Tokens.strongerThanDescendants, "physics")
                 count += 1
-        _log(f"tank_isaac: wheel collisions disabled ({count} prims)")
+        _log(f"tank_isaac: zero-friction material on {count} robot colliders")
 
     def _physics_drive(self, _step_size: float) -> None:
         """Runs every physics step (120 Hz), not once per rendered frame."""
         if self._art is None:
             return
         vx, vy, wz = self._twist
-        self._phys_calls = getattr(self, "_phys_calls", 0) + 1
         try:
             pos, quat = self._art.get_world_pose()
             w, x, y, zz = [float(v) for v in quat]
@@ -216,17 +228,21 @@ class IsaacRig:
             c, s = math.cos(yaw), math.sin(yaw)
             self._art.set_linear_velocity(np.array([c * vx - s * vy, s * vx + c * vy, vz]))
             self._art.set_angular_velocity(np.array([0.0, 0.0, wz]))
-            if self._phys_calls % 240 == 1:
-                print(f"tank_isaac: drive cmd=({vx:.2f},{vy:.2f},{wz:.2f}) "
-                      f"phys_vel=({float(vel[0]):.3f},{float(vel[1]):.3f},{vz:.3f}) "
-                      f"pos=({float(pos[0]):.3f},{float(pos[1]):.3f},{float(pos[2]):.3f}) "
-                      f"calls={self._phys_calls}", flush=True)
         except Exception as exc:
             _warn(f"tank_isaac: velocity drive failed: {exc}")
 
     def start(self) -> None:
         """Call after world.reset(), once PhysX has built the articulation."""
         self._init_articulation()
+        if self._art is not None:
+            # The USD translate alone did not move the PhysX root. Set the pose on
+            # the articulation so the chassis starts clear of wall_mid.
+            try:
+                self._art.set_world_pose(np.array([SPAWN_XY[0], SPAWN_XY[1], 0.0]),
+                                         np.array([1.0, 0.0, 0.0, 0.0]))
+                _log(f"tank_isaac: spawned at {SPAWN_XY}")
+            except Exception as exc:
+                _warn(f"tank_isaac: spawn set_world_pose failed: {exc}")
         if self._art is not None:
             try:
                 self.world.add_physics_callback("tank_drive", self._physics_drive)

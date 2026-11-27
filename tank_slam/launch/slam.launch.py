@@ -28,6 +28,9 @@ def _setup(context, *_args, **_kwargs):
     start_rsp = _truthy(LaunchConfiguration("rsp").perform(context))
     start_joints = _truthy(LaunchConfiguration("joints").perform(context))
     sim_params = {"use_sim_time": use_sim}
+    output = LaunchConfiguration("output").perform(context).strip() or "screen"
+    if output not in ("screen", "log", "both"):
+        output = "screen"
 
     actions = [
         LogInfo(
@@ -47,7 +50,7 @@ def _setup(context, *_args, **_kwargs):
                     package="tank_base",
                     executable="odom_mux",
                     name="odom_mux",
-                    output="screen",
+                    output=output,
                     parameters=[
                         os.path.join(base_share, "config", "odom_mux.yaml"),
                         {"mode": odom_source, "publish_tf": True, **sim_params},
@@ -76,7 +79,7 @@ def _setup(context, *_args, **_kwargs):
                     package="tank_viz",
                     executable="joint_state_aggregator",
                     name="joint_state_aggregator",
-                    output="screen",
+                    output=output,
                     parameters=[
                         os.path.join(viz_share, "config", "viz.yaml"),
                         sim_params,
@@ -90,7 +93,7 @@ def _setup(context, *_args, **_kwargs):
                 package="robot_state_publisher",
                 executable="robot_state_publisher",
                 name="robot_state_publisher",
-                output="screen",
+                output=output,
                 parameters=[{"robot_description": robot_desc, **sim_params}],
             )
         )
@@ -118,7 +121,7 @@ def _setup(context, *_args, **_kwargs):
             package="rtabmap_odom",
             executable="rgbd_odometry",
             name="rgbd_odometry",
-            output="screen",
+            output=output,
             parameters=[yaml_path, sim_params],
             remappings=image_remaps + [("odom", "/odom_vo")],
         )
@@ -135,7 +138,7 @@ def _setup(context, *_args, **_kwargs):
             package="rtabmap_slam",
             executable="rtabmap",
             name="rtabmap",
-            output="screen",
+            output=output,
             parameters=[yaml_path, rtab_params],
             remappings=image_remaps + [("odom", "/odom")],
         )
@@ -157,6 +160,11 @@ def generate_launch_description() -> LaunchDescription:
             DeclareLaunchArgument("database", default_value=""),
             DeclareLaunchArgument("start_odom_mux", default_value="true"),
             DeclareLaunchArgument("rsp", default_value="true"),
+            DeclareLaunchArgument(
+                "output",
+                default_value="screen",
+                description="screen|log|both — where odom_mux, rsp and RTAB-Map write",
+            ),
             DeclareLaunchArgument(
                 "joints",
                 default_value="false",
