@@ -1,3 +1,10 @@
+# Notes de la station de dev, pas du robot.
+/PROGRESS.md
+/FOLLOWUPS.md
+/AGENTS.md
+/tank_isaac/PROGRESS.md
+*.etli
+
 build/
 install/
 log/
