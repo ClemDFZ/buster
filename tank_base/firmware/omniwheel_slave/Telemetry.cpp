@@ -139,7 +139,8 @@ static void printBinaryFrame() {
   fr.odom_x = car.odomX();
   fr.odom_y = car.odomY();
   fr.yaw_rad = car.odomYaw();
-  fr.reserved = 0.0f;
+  // IMU status: 0 = firmware without the check, 1 = ok, 2 = fault.
+  fr.reserved = imu::ok() ? 1.0f : 2.0f;
   fr.crc16 = crc16_ccitt_false(reinterpret_cast<const uint8_t*>(&fr), offsetof(DriveFrame, crc16));
 
   uint8_t enc[192];

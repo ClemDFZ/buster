@@ -14,6 +14,24 @@ static void refreshLcd(bool force) {
   display::update(force, rc::remote(), rc::armed(), car.cmdX(), car.cmdY(), car.cmdYaw());
 }
 
+static const unsigned long kImuReloadAfterMs = 2000;
+static const unsigned long kImuReloadEveryMs = 15000;
+
+// Only while no motion is commanded: the reload blocks the control loop.
+static void recoverImu(unsigned long now) {
+  static unsigned long lastTryMs = 0;
+  if (imu::faultAgeMs() < kImuReloadAfterMs || now - lastTryMs < kImuReloadEveryMs) {
+    return;
+  }
+  if (car.cmdX() != 0.0f || car.cmdY() != 0.0f || car.cmdYaw() != 0.0f) {
+    return;
+  }
+  lastTryMs = now;
+  car.zeroMotion();
+  imu::reload();
+  car.armClock(micros());
+}
+
 namespace robot {
 
 void begin() {
@@ -46,6 +64,7 @@ void update() {
   imu::poll();
 
   const unsigned long now = millis();
+  recoverImu(now);
   refreshLcd(false);
   if (display::promoteIfElapsed(now)) {
     refreshLcd(true);

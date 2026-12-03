@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Serial bridge to omniwheel_slave Mega: /cmd_vel ↔ VEL:, DriveFrame v3 → odom/imu.
 
-Pose (X,Y,yaw) is integrated on the Mega; this node republishes it.
+/odom_wheel republishes the pose integrated on the Mega. wheel_imu_odom builds
+/odom_imu from the raw topics published here.
 Stays up if Mega is missing; reconnects when the port appears.
 """
 from __future__ import annotations
@@ -300,7 +301,7 @@ class MegaBridge(Node):
             qw, qx, qy, qz = qw / n, qx / n, qy / n, qz / n
 
         gz = float(fr.gyro[2]) * self._gyro_scale
-        imu_yaw_rate = -gz
+        imu_yaw_rate = gz  # CCW positive (Z up), same sense as the pose yaw
 
         imu = Imu()
         imu.header.stamp = stamp
@@ -315,7 +316,9 @@ class MegaBridge(Node):
         imu.linear_acceleration.x = float(fr.accel[0]) * self._accel_scale
         imu.linear_acceleration.y = float(fr.accel[1]) * self._accel_scale
         imu.linear_acceleration.z = float(fr.accel[2]) * self._accel_scale
-        imu.orientation_covariance[0] = 0.02
+        # fr.reserved = firmware IMU status (2 = fault). -1 is the ROS convention
+        # for "do not use this orientation".
+        imu.orientation_covariance[0] = -1.0 if fr.imu_status == 2.0 else 0.02
         imu.orientation_covariance[4] = 0.02
         imu.orientation_covariance[8] = 0.04
         self._imu_pub.publish(imu)

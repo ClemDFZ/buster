@@ -7,6 +7,10 @@ namespace imu {
 void begin();
 void poll();
 bool ok();
+// Milliseconds since the IMU stopped being trustworthy, 0 when ok().
+unsigned long faultAgeMs();
+// Reload the DMP after a fault. Blocking; yaw restarts from a new reference.
+void reload();
 
 float yawRad();
 float yawRate();

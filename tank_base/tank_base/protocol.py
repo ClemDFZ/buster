@@ -61,6 +61,7 @@ class DriveFrame:
     odom_y: float
     yaw_rad: float
     crc16: int
+    imu_status: float = 0.0  # 0 not reported, 1 ok, 2 fault
 
     @staticmethod
     def unpack(raw: bytes) -> "DriveFrame":
@@ -84,6 +85,7 @@ class DriveFrame:
             vals[23],
             vals[24],
             vals[26],
+            vals[25],
         )
 
 

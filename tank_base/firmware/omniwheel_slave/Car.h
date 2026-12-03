@@ -98,6 +98,7 @@ private:
   float _cmdYaw = 0.0f;
   uint8_t _outerDivider = 0;
   unsigned long _lastSampleUs = 0;
+  unsigned long _lastOdomUs = 0;
   unsigned long _lastCommandMs = 0;
   bool _timeoutActive = false;
   bool _skipInverse = false;

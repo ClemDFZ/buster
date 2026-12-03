@@ -6,7 +6,7 @@
 #include <PinChangeInterrupt.h>
 #include <math.h>
 
-static const float kOdomDt = 1.0e-6f * (float)cfg::kSamplingPeriodUs;
+static const float kOdomMaxDtS = 0.2f;
 static const float kCmdDeadband = 1e-5f;
 static const float kOmegaHeadroom = 1.25f;
 
@@ -203,11 +203,17 @@ void Car::forward_kinematics() {
   const float v_rr = _wheelRadius_m * w_rr;
   _Vx_odo = (v_fl + v_fr + v_rl + v_rr) * 0.25f;
   _Vy_odo = (-v_fl + v_fr + v_rl - v_rr) * 0.25f;
-  _omegaZ_odo = (-v_fl - v_fr + v_rl + v_rr) / (4.0f * _halfB_m);
+  _omegaZ_odo = (-v_fl + v_fr - v_rl + v_rr) / (4.0f * _halfB_m);
 }
 
-/** Pose world: vx/vy body (FK) tournés par yaw DMP (même atan2 que mega_bridge). dt = 10 ms nominal. */
+/** Pose world: vx/vy body (FK) tournés par yaw DMP (même atan2 que mega_bridge). dt mesuré : la boucle tourne sous 100 Hz. */
 void Car::integrateOdom() {
+  const unsigned long now = micros();
+  float dt = 1.0e-6f * (float)(now - _lastOdomUs);
+  _lastOdomUs = now;
+  if (dt > kOdomMaxDtS) {
+    dt = kOdomMaxDtS;
+  }
   float q[4];
   imu::copyQuat(q);
   const float qw = q[0];
@@ -217,8 +223,8 @@ void Car::integrateOdom() {
   _odom_yaw = atan2f(2.0f * (qw * qz + qx * qy), 1.0f - 2.0f * (qy * qy + qz * qz));
   const float c = cosf(_odom_yaw);
   const float s = sinf(_odom_yaw);
-  _odom_x += (_Vx_odo * c - _Vy_odo * s) * kOdomDt;
-  _odom_y += (_Vx_odo * s + _Vy_odo * c) * kOdomDt;
+  _odom_x += (_Vx_odo * c - _Vy_odo * s) * dt;
+  _odom_y += (_Vx_odo * s + _Vy_odo * c) * dt;
 }
 
 void Car::set_motor_speed(float w_fl, float w_fr, float w_rl, float w_rr) {
